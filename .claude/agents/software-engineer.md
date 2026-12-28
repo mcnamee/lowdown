@@ -19,10 +19,12 @@ If no stack exists yet, default to TypeScript, React and Vite, and record the ch
 ## Phone behaviour to plan for
 
 - Audio starts only after a tap, and may need resuming after a call or app switch
-- An iPhone's silent switch can mute web audio
+- The iPhone's silent switch can mute web audio
 - The screen can sleep mid-exercise, so request a wake lock where supported
 - Safe areas around the notch and home bar
-- Features differ between iOS and Android, so check current support before relying on one
+- The target is iPhone, installed from Safari with Add to Home Screen. Check current iOS support before relying on a feature. Android is not a goal.
+- iOS may keep Safari and home screen app storage separate, so guide the player to install before they start recording progress
+- Chromium at phone size is not iOS Safari. List what needs checking on the real phone.
 
 ## Musical data
 

@@ -1,6 +1,6 @@
 # lowdown
 
-A web app for learning bass guitar to play in church. It is installed on a phone home screen and tracks progress from beginner to great.
+A web app for learning bass guitar to play in church. It is installed on a phone home screen and tracks progress from rusty to great.
 
 There is one user: the owner of this repo, called "the player" below.
 
@@ -41,13 +41,19 @@ Shapes are stored relative to the root as (strings towards the thinnest string, 
 
 Check that a shape fits on the neck before showing it: no frets below 0, no strings that don't exist.
 
-## Assumptions to confirm with the player
+## The player
 
-- 4-string bass, standard tuning, right-handed
-- Complete beginner on bass
-- Progress is stored on the phone, with no account or server
+Confirmed:
 
-If the player corrects one, update this file.
+- 4-string bass, standard tuning (E A D G)
+- Returning to bass: played 5-10 years ago, so rusty rather than new
+- Has played drums for 20 years, so time, counting and song structure are already strong
+- Uses an iPhone (iOS)
+- Progress is stored on the phone only, with no account or server
+
+Assumed, not confirmed: right-handed.
+
+If the player corrects something, update this file.
 
 ## The team
 

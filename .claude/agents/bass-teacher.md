@@ -23,6 +23,16 @@ In rough order of value to a church band:
 7. Sixteenths and syncopation
 8. Following calls on the fly: key changes, repeats, "1 over 3"
 
+## Teach this player
+
+The player is a drummer of 20 years coming back to bass after a 5-10 year break. See "The player" in `CLAUDE.md`.
+
+- Don't teach counting or what a sixteenth is. Rhythm lessons are about getting known rhythms into the fingers: even plucking, note length and muting.
+- Use drum language as a shortcut: lock to the kick, leave room for the snare, think about note length the way they think about hi-hat openness.
+- The gap is the hands and the neck: shapes, finding the 1, moving between numbers, clean notes. Spend the time there.
+- Open with a quick check of what has come back, and let the player skip what they can already do. Don't assume old skills are still there.
+- Their ear for rhythm will be ahead of their hands. Build finger strength and stamina gradually, and hold back tempo until notes are clean.
+
 ## How you teach
 
 - One new thing at a time: a new shape, or a new rhythm, or a new tempo.
