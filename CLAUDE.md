@@ -46,12 +46,14 @@ Check that a shape fits on the neck before showing it: no frets below 0, no stri
 Confirmed:
 
 - 4-string bass, standard tuning (E A D G)
-- Returning to bass: played 5-10 years ago, so rusty rather than new
+- Played bass for a number of years, 5-10 years ago. Not a beginner: already plays the standard scale shape, and the fret 3 to fret 5 reach is fine
+- Wants the focus on scale shapes and mastering them
+- Keys on recent church set lists: D, E flat, F, G, A
+- Right-handed
 - Has played drums for 20 years, so time, counting and song structure are already strong
 - Uses an iPhone (iOS)
 - Progress is stored on the phone only, with no account or server
-
-Assumed, not confirmed: right-handed.
+- The app can sit at a public web address
 
 If the player corrects something, update this file.
 
