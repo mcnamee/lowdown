@@ -15,18 +15,19 @@ These come from the player. Every lesson, label and screen follows them.
 
 ## Shared vocabulary
 
-Numbers do two jobs, so always make clear which one is meant:
+Numbers do three jobs, so always make clear which one is meant:
 
 - **"5 chord"**: where the band is in the song, counted from the key.
-- **"the 5 in the shape"**: a note under the hand, counted from the root being played.
+- **"note 5"**: a note in a scale shape, counted from the 1 of the key. The root of the 5 chord is note 5.
+- **"the 5 of the chord"**: a note counted from the root being played. Not used in version one.
 
 In a major key the 2, 3 and 6 chords are normally minor. Write plain numbers unless the difference changes what the hand does.
 
-### Shape coordinates
+### Chord note coordinates
 
-Shapes are stored relative to the root as (strings towards the thinnest string, frets towards the body). This holds for standard tuning (E A D G):
+Notes of a chord are stored relative to the root being played as (strings towards the thinnest string, frets towards the body). This holds for standard tuning (E A D G):
 
-| Note in shape | String | Fret |
+| Note of the chord | String | Fret |
 |---|---|---|
 | root | 0 | 0 |
 | 2 | 0 | +2 |
@@ -39,6 +40,16 @@ Shapes are stored relative to the root as (strings towards the thinnest string, 
 | 8 (octave) | +2 | +2 |
 | low 5 (below the root) | -1 | 0 |
 
+### Scale shape coordinates
+
+Counted from the 1 of the key, as (string, fret). Full positions, fingers and exceptions for each key are in `docs/curriculum/v1.md`.
+
+| Shape | Notes, lowest to highest |
+|---|---|
+| Home | 1 (0, 0), 2 (0, +2), 3 (+1, -1), 4 (+1, 0), 5 (+1, +2), 6 (+2, -1), 7 (+2, +1), 8 (+2, +2) |
+| Basement | low 6 (0, -3), 7 (0, -1), 1 (0, 0), 2 (+1, -3), 3 (+1, -1), 4 (+1, 0), 5 (+2, -3), high 6 (+2, -1) |
+| Next Door | low 2 (-2, 0), 3 (-2, +2), 4 (-2, +3), 5 (-1, 0), 6 (-1, +2), 7 (0, -1), 1 (0, 0), high 2 (0, +2) |
+
 Check that a shape fits on the neck before showing it: no frets below 0, no strings that don't exist.
 
 ## The player
@@ -48,7 +59,7 @@ Confirmed:
 - 4-string bass, standard tuning (E A D G)
 - Played bass for a number of years, 5-10 years ago. Not a beginner: already plays the standard scale shape, and the fret 3 to fret 5 reach is fine
 - Wants the focus on scale shapes and mastering them
-- Keys on recent church set lists: D, E flat, F, G, A
+- Church plays in all 12 keys, so never limit the app to some of them. Recent set lists used D, E flat, F, G and A, so those come first in practice order
 - Right-handed
 - Has played drums for 20 years, so time, counting and song structure are already strong
 - Uses an iPhone (iOS)
