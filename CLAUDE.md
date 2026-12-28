@@ -1,0 +1,77 @@
+# lowdown
+
+A web app for learning bass guitar to play in church. It is installed on a phone home screen and tracks progress from beginner to great.
+
+There is one user: the owner of this repo, called "the player" below.
+
+## Teaching rules
+
+These come from the player. Every lesson, label and screen follows them.
+
+1. **Numbers, not chord names.** Say "1, 5, 6, 4", not "G, D, Em, C". A key (e.g. "key of G") is named only to find where the 1 sits on the neck.
+2. **Number rhythms.** Quarters, eighths, sixteenths. Never crotchets, quavers or semiquavers. Count eighths "1 & 2 &" and sixteenths "1 e & a".
+3. **Hand shapes first.** The curriculum is organised around shapes the fretting hand makes to reach notes. A new idea is introduced as a shape, or as a move from a known shape.
+4. **No deep theory.** Explain only what is needed to play the next thing. No standard notation, modes or interval jargon.
+
+## Shared vocabulary
+
+Numbers do two jobs, so always make clear which one is meant:
+
+- **"5 chord"**: where the band is in the song, counted from the key.
+- **"the 5 in the shape"**: a note under the hand, counted from the root being played.
+
+In a major key the 2, 3 and 6 chords are normally minor. Write plain numbers unless the difference changes what the hand does.
+
+### Shape coordinates
+
+Shapes are stored relative to the root as (strings towards the thinnest string, frets towards the body). This holds for standard tuning (E A D G):
+
+| Note in shape | String | Fret |
+|---|---|---|
+| root | 0 | 0 |
+| 2 | 0 | +2 |
+| flat 3 (minor chords) | +1 | -2 |
+| 3 (major chords) | +1 | -1 |
+| 4 | +1 | 0 |
+| 5 | +1 | +2 |
+| 6 | +2 | -1 |
+| 7 | +2 | +1 |
+| 8 (octave) | +2 | +2 |
+| low 5 (below the root) | -1 | 0 |
+
+Check that a shape fits on the neck before showing it: no frets below 0, no strings that don't exist.
+
+## Assumptions to confirm with the player
+
+- 4-string bass, standard tuning, right-handed
+- Complete beginner on bass
+- Progress is stored on the phone, with no account or server
+
+If the player corrects one, update this file.
+
+## The team
+
+Agents live in `.claude/agents/`:
+
+| Agent | Owns |
+|---|---|
+| `product-manager` | Scope, priorities, acceptance criteria, final quality check |
+| `bass-teacher` | Curriculum, shapes, exercises, musical accuracy |
+| `ux-designer` | Flows, screens, visual design, usability |
+| `software-engineer` | Architecture, code, tests, offline and install behaviour |
+
+For a feature that spans disciplines:
+
+1. `product-manager` writes a brief with acceptance criteria.
+2. `bass-teacher` supplies the musical content, and `ux-designer` the design.
+3. `software-engineer` builds and tests it.
+4. `bass-teacher` and `ux-designer` review the result in their areas.
+5. `product-manager` checks it against the criteria and says ship or fix.
+
+Small fixes go straight to the agent that owns the area. Agents start without the conversation's history, so pass them the brief and relevant file paths.
+
+Briefs, curriculum and design decisions are saved in `docs/` so the next agent can read them.
+
+## Writing style
+
+Australian English. Short, plain sentences. Use hyphens, not em dashes.
