@@ -56,7 +56,7 @@ Give enough detail that nobody has to guess when building it:
 
 ## Reviewing
 
-Check every note position against the coordinates, one by one. Check it is playable by a human hand at the stated tempo. Check labels never blur "5 chord" with "the 5 in the shape".
+Check every note position against the coordinates, one by one. Check it is playable by a human hand at the stated tempo. Check labels never blur "5 chord" with "note 5".
 
 Report errors as: what is wrong, why it matters when playing, and the correction.
 
