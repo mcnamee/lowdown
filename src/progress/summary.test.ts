@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { curriculum as c } from '../data/curriculum.ts';
 import type { ExerciseId } from '../data/types.ts';
-import { applyResult, setShowing } from './rules.ts';
+import { applyResult, changeResult, explain, setShowing } from './rules.ts';
 import { summarise } from './summary.ts';
 import { noProgress, type FinishedGo, type Progress } from './types.ts';
 
@@ -55,6 +55,23 @@ describe('result saved', () => {
       about: { title: 'Now hide it.' },
       next: { title: '90 BPM', line: 'Same tempo, shape hidden.' },
     });
+  });
+  it('says when the shape goes back to hidden after a first go', () => {
+    const shown = { tempo: 70, shapeShown: true } as const;
+    expect(say(noProgress(), { ...shown, result: 'nearly' }).next).toMatchObject({ line: 'Same tempo. Go again.', hidesShape: true });
+    expect(say(noProgress(), { ...shown, result: 'notYet' }).next).toMatchObject({ title: '60 BPM', hidesShape: true });
+    // Clean has its own words. A box that starts showing stays showing. Hidden all along is no surprise.
+    expect(say(noProgress(), { ...shown, result: 'clean' }).next.hidesShape).toBe(false);
+    expect(say(setShowing(c, noProgress(), 'home:G', true), { ...shown, result: 'nearly' }).next.hidesShape).toBe(false);
+    expect(say(noProgress(), { tempo: 70, result: 'nearly' }).next.hidesShape).toBe(false);
+    // Nothing to say when another exercise is next.
+    const last = play(play(noProgress(), { ...shown, result: 'nearly' }), { ...shown, result: 'nearly' });
+    expect(say(last, { ...shown, result: 'nearly' }).next.hidesShape).toBe(false);
+  });
+  it('keeps what has been explained through a result and a change of result', () => {
+    const p = explain(noProgress(), 'anyStart', 'anyOrder', 'anyStart');
+    expect(p.explained).toEqual(['anyStart', 'anyOrder']);
+    expect(changeResult(c, play(p), 'nearly').explained).toEqual(['anyStart', 'anyOrder']);
   });
   it('nearly, once then twice', () => {
     const n = { tempo: 80, result: 'nearly' } as const;

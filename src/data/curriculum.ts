@@ -167,6 +167,11 @@ export const curriculum: Curriculum = {
       id: 'anyStart',
       name: 'Any start',
       instruction: 'Up to the top, down to the bottom, back to the start.',
+      steps: [
+        'Start on the big number.',
+        'Play up to the top of the shape, down to the bottom, then back to your start. Eighths.',
+        'The big number stays put while you play. When it changes, start again from the new one.',
+      ],
       startTempo: 70,
       targetTempo: 100,
       maxGoes: 2,
@@ -176,6 +181,11 @@ export const curriculum: Curriculum = {
       id: 'anyOrder',
       name: 'Any order',
       instruction: 'Play each note twice.',
+      steps: [
+        'Play the big number twice, in quarters.',
+        'Then jump to the next number. They come in a jumbled order.',
+        '"Next" shows what\'s coming.',
+      ],
       startTempo: 60,
       targetTempo: 90,
       maxGoes: 3,
@@ -185,6 +195,11 @@ export const curriculum: Curriculum = {
       id: 'inASong',
       name: 'In a song',
       instruction: 'Root six times, then walk to the next chord.',
+      steps: [
+        'The big number is the chord the band is on.',
+        'Play its root six times, in eighths. The root is the note with the same number.',
+        'Then play the two "Walk" notes. They lead into the next chord.',
+      ],
       startTempo: 70,
       targetTempo: 100,
       maxGoes: 2,
@@ -192,6 +207,13 @@ export const curriculum: Curriculum = {
     },
   ],
   barsPerGo: 16,
+  howThisWorks: {
+    app: "Play your bass along with the drums. lowdown can't hear you. After 16 bars, you say how it went.",
+    demoTempo: 50,
+    demoStart: 3,
+    demoNextStart: '1',
+    demoCalls: ['1', '5', '3', '7'],
+  },
   patterns: [
     {
       id: 'A',

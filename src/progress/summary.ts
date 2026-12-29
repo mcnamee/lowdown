@@ -17,7 +17,13 @@ export interface Summary {
     /** Offer to show the shape. */
     offerShape: boolean;
   };
-  next: { label: string; title: string; line: string };
+  next: {
+    label: string;
+    title: string;
+    line: string;
+    /** The shape was up for this go, and the next one goes back to hidden. Say so, unless it is shown again first. */
+    hidesShape: boolean;
+  };
   /** The exercise Next go plays, or null when the practice is over. */
   nextExercise: ExerciseId | null;
 }
@@ -40,7 +46,11 @@ export function summarise(c: Curriculum, before: Progress, after: Progress, go: 
   return {
     headline,
     about: { lines: [], tick: false, days: null, offerShape: false, ...about() },
-    next: { label: 'Next', ...nextTile() },
+    next: {
+      label: 'Next',
+      hidesShape: next === go.exercise && go.result !== 'clean' && go.shapeShown && !isShowing(c, after, go.box),
+      ...nextTile(),
+    },
     nextExercise: next,
   };
 

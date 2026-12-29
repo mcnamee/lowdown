@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { curriculum as c } from '../src/data/curriculum.ts';
 import { chooseBox, endPractice } from '../src/progress/practice.ts';
-import { applyResult } from '../src/progress/rules.ts';
+import { applyResult, explain } from '../src/progress/rules.ts';
 import { addDays, localDate, noProgress } from '../src/progress/types.ts';
 import { button, IPHONE, launch, MINI_IPHONE, phone, picture, seed, serve, settle, SMALL_IPHONE, turn } from './harness.mjs';
 
@@ -17,9 +17,11 @@ const all = (p, ...steps) => steps.reduce((now, step) => step(now), p);
 const day = (box, date, ids = c.exercises.map((e) => e.id)) => (p) => all(p, ...ids.map((id) => go(box, id, { date })));
 const own = (...boxes) => (p) => all(p, ...boxes.flatMap((box) => [day(box, ago(5)), day(box, ago(4))]));
 const at = (box, date = today) => (p) => chooseBox(c, p, date, box);
-const save = (p) => ({ version: 1, progress: p });
+const save = (p) => ({ version: 2, progress: p });
 
-const fresh = noProgress();
+const never = noProgress();
+/** Has been through How this works for all three. */
+const fresh = explain(never, ...c.exercises.map((e) => e.id));
 const months = all(
   fresh,
   own('home:G', 'home:A', 'home:D', 'basement:A'),
@@ -40,7 +42,7 @@ async function shoot(name, progress, steps, options = {}) {
   if (only && !name.includes(only)) return;
   const take = async ([prefix, viewport]) => {
     const context = await phone(browser, { viewport, ...options });
-    if (progress) await seed(context, site.url, progress.version ? progress : save(progress));
+    await seed(context, site.url, (progress ?? fresh).version ? progress : save(progress ?? fresh));
     const page = await context.newPage();
     if (options.clock) await page.clock.setFixedTime(options.clock);
     await page.goto(site.url);
@@ -102,7 +104,7 @@ const live = { settle: 0 };
 
 await shoot('01-install', null, (p) => p.getByText('Ready for flight mode.').waitFor(), { installed: false });
 await shoot('01-install-not-iphone-safari', null, (p) => p.getByText('Ready for flight mode.').waitFor(), { installed: false, userAgent: 'Mozilla/5.0 (Macintosh) Chrome/140 Safari/537.36' });
-await shoot('02-today-first-use', null);
+await shoot('02-today-first-use', never);
 await shoot('02-today-a-few-months-in', all(months, at('home:G')));
 await shoot('02-today-new-shape', all(fresh, at('nextDoor:Gb')));
 await shoot('02-today-open-strings', all(fresh, at('home:E')));
@@ -116,7 +118,7 @@ await shoot('03-get-set-any-order-count-in', all(fresh, upTo('home:G', 'anyOrder
   await p.locator('.count.big span.on', { hasText: '2' }).waitFor();
 }, live);
 await shoot('03-get-set-in-a-song-showing', all(fresh, upTo('home:G', 'inASong', 80, { showing: true })), start);
-await shoot('03-get-set-open-string', all(fresh, at('nextDoor:D')), async (p) => { await start(p); await button(p, 'Hide the shape').click(); });
+await shoot('03-get-set-open-string', all(fresh, at('nextDoor:D')), async (p) => { await start(p); await p.getByRole('button', { name: /^Hide the shape/ }).click(); });
 await shoot('04-any-start-hidden', null, playTo(19), live);
 await shoot('04-any-start-showing', all(fresh, at('basement:A')), playTo(5), live);
 await shoot('05-any-order-showing', all(fresh, upTo('home:G', 'anyOrder', 90, { showing: true })), playTo(6), live);
@@ -176,5 +178,38 @@ await shoot('13-one-box-shape', months, async (p) => { await cell(p, 'Home in E 
 await shoot('14-low-and-high', all(fresh, upTo('basement:A', 'anyOrder', 60, { showing: true })), playTo(6), live);
 await shoot('15-open-strings', all(fresh, upTo('nextDoor:D', 'anyOrder', 60, { showing: true })), playTo(9), live);
 await shoot('21-home-in-e', all(fresh, upTo('home:E', 'anyOrder', 60, { showing: true })), playTo(6), live);
+// How this works. A box and exercise the player has never been shown.
+const show = async (p) => { await settle(p); await button(p, 'Show me').click(); };
+const demoAt = (slot) => async (p) => {
+  await start(p);
+  await show(p);
+  await p.waitForTimeout(700 + slot * 600);
+};
+const only1 = (exercise) => (p) => ({ ...p, explained: p.explained.filter((id) => id !== exercise) });
+const first = (box, exercise, more) => all(fresh, upTo(box, exercise, 70, more), only1(exercise));
+const opened = async (p) => button(p, 'How this works').click();
+const still = { ...live, reducedMotion: 'reduce' };
+await shoot('16-how-words-first-ever', never, start);
+await shoot('16-how-words-any-order', first('home:G', 'anyOrder'), start);
+await shoot('16-how-words-in-a-song', first('home:G', 'inASong'), start);
+await shoot('16-how-words-from-today', months, opened);
+await shoot('16-how-words-from-today-in-a-song', months, async (p) => { await opened(p); await settle(p); await button(p, 'In a song').click(); });
+await shoot('16-how-demo-any-start-waiting', never, async (p) => { await start(p); await show(p); }, live);
+await shoot('16-how-demo-any-start', never, demoAt(4), live);
+await shoot('16-how-demo-any-start-end', never, demoAt(17), live);
+await shoot('16-how-demo-shape-hidden', never, async (p) => { await demoAt(3)(p); await button(p, 'Hide the shape').click(); }, live);
+await shoot('16-how-demo-low-and-high', all(never, at('basement:Gb')), demoAt(10), live);
+await shoot('16-how-demo-any-order', first('home:G', 'anyOrder'), demoAt(6), live);
+await shoot('16-how-demo-any-order-end', first('home:G', 'anyOrder'), demoAt(15), live);
+await shoot('16-how-demo-in-a-song', first('home:G', 'inASong'), demoAt(7), live);
+await shoot('16-how-demo-in-a-song-end', first('nextDoor:D', 'inASong'), demoAt(17), live);
+await shoot('16-how-demo-from-today', months, async (p) => { await opened(p); await show(p); await p.waitForTimeout(2500); }, live);
+await shoot('16-how-demo-from-paused', all(fresh, upTo('basement:A', 'inASong', 80)), async (p) => { await playTo(4)(p); await button(p, 'Pause').click(); await settle(p); await opened(p); await show(p); await p.waitForTimeout(5300); }, live);
+await shoot('16-how-reduce-motion-any-start', never, async (p) => { await start(p); await show(p); }, still);
+await shoot('16-how-reduce-motion-any-order', first('home:G', 'anyOrder'), async (p) => { await start(p); await show(p); }, still);
+await shoot('16-how-reduce-motion-in-a-song', first('basement:A', 'inASong'), async (p) => { await start(p); await show(p); }, still);
+await shoot('16-how-reduce-motion-from-today', months, async (p) => { await opened(p); await show(p); }, still);
+await shoot('16-how-first-get-set', never, async (p) => { await start(p); await show(p); await settle(p); await button(p, "I'm ready").click(); await p.waitForTimeout(3500); }, live);
+await shoot('16-how-saved-shape-hidden-again', never, async (p) => { await start(p); await show(p); await settle(p); await button(p, "I'm ready").click(); await p.getByRole('heading', { name: 'How was that?' }).waitFor({ timeout: 60_000 }); await settle(p); await p.locator('.rate').nth(1).click(); }, quick);
 await browser.close();
 site.close();

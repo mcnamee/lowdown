@@ -1,12 +1,11 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { curriculum } from '../data/curriculum.ts';
 import type { BoxId } from '../data/types.ts';
-import { chooseBox } from '../progress/practice.ts';
 import { isShowing, setShowing } from '../progress/rules.ts';
-import { localDate } from '../progress/types.ts';
 import { checkForUpdate } from '../pwa/offline.ts';
 import { askToKeepStorage, isInstalled, keepScreenOn } from '../pwa/phone.ts';
 import { Grid, OneBox } from './Grid.tsx';
+import { FirstTime, ReadAgain } from './HowThisWorks.tsx';
 import { Install } from './Install.tsx';
 import type { Tab } from './parts.tsx';
 import { Practice } from './Practice.tsx';
@@ -22,6 +21,8 @@ export function App() {
   const [installing, setInstalling] = useState(() => !isInstalled());
   const [tab, setTab] = useState<Tab>('today');
   const [box, setBox] = useState<BoxId | null>(null);
+  /** How this works, opened from a button on Today or Paused. */
+  const [reading, setReading] = useState(false);
   const [, redraw] = useState(0);
   const practising = session !== null;
   const loading = store.status === 'loading';
@@ -48,8 +49,11 @@ export function App() {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [practising]);
 
+  if (reading) return <ReadAgain progress={store.progress} go={session?.go ?? null} onClose={() => setReading(false)} />;
+  const onHow = () => setReading(true);
   if (session) {
-    if (session.stage === 'go') return <Practice session={session} controls={controls} />;
+    if (session.stage === 'how') return <FirstTime session={session} controls={controls} progress={store.progress} />;
+    if (session.stage === 'go') return <Practice session={session} controls={controls} onHow={onHow} />;
     if (session.stage === 'result') return <Result session={session} controls={controls} />;
     return (
       <Saved
@@ -73,11 +77,11 @@ export function App() {
         box={box}
         onBack={() => setBox(null)}
         onPractise={() => {
-          begin((p) => chooseBox(curriculum, p, localDate(), box));
+          begin(box);
           goTo('today');
         }}
       />
     );
   if (tab === 'grid') return <Grid store={store} onOpen={setBox} onTab={goTo} />;
-  return <Today store={store} onStart={() => begin()} onTab={goTo} />;
+  return <Today store={store} onStart={() => begin()} onHow={onHow} onTab={goTo} />;
 }

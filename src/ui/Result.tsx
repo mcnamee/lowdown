@@ -123,7 +123,10 @@ export function Saved({ session, controls, showing, onShowShape }: SavedProps) {
       <section className="tile purple">
         {next.label && <p className="label">{next.label}</p>}
         <h2 className="d">{keep(next.title)}</h2>
-        <p className="p">{keep(next.line)}</p>
+        <p className="p">
+          {keep(next.line)}
+          {next.hidesShape && !showing && ' Shape hidden.'}
+        </p>
       </section>
       <div className="grow" />
       <footer className="foot">

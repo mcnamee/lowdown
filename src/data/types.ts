@@ -61,6 +61,8 @@ export interface Exercise {
   name: string;
   /** What to play, in one line. Shown before the count-in. */
   instruction: string;
+  /** What to do, step by step. Shown on How this works. */
+  steps: readonly string[];
   startTempo: number;
   targetTempo: number;
   /** Most goes in one practice. */
@@ -91,6 +93,16 @@ export interface Curriculum {
   /** In practice order. The last one always ends the practice. */
   exercises: readonly Exercise[];
   barsPerGo: number;
+  howThisWorks: {
+    /** What the app is, in a few words. */
+    app: string;
+    /** For every demo, whatever tempo the go will use. */
+    demoTempo: number;
+    /** Any start's demo starts on this place in the shape, then calls `demoNextStart`. */
+    demoStart: number;
+    demoNextStart: string;
+    demoCalls: readonly string[];
+  };
   patterns: readonly SongPattern[];
   tempo: { min: number; max: number; step: number; headStartBelowTarget: number };
   cleanDaysToPass: number;

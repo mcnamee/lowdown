@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import type { BeatPosition, BeatState } from '../audio/beat.ts';
 import { curriculum } from '../data/curriculum.ts';
 import { momentAt, SLOTS_PER_BAR, type Cue, type Go } from '../music/go.ts';
@@ -8,13 +8,14 @@ import { BigDot, Chord, Dot, Neck } from './Neck.tsx';
 import { beat, useBeatPosition, useBeatState } from './useBeat.ts';
 import { keep } from './parts.tsx';
 import type { Session, SessionControls } from './useSession.ts';
+import { useReduceMotion } from './useReduceMotion.ts';
 import { useSettled } from './useSettled.ts';
 
 /** One go, from Get set to the last beat. The beat decides which of the three screens shows. */
-export function Practice({ session, controls }: { session: Session; controls: SessionControls }) {
+export function Practice({ session, controls, onHow }: { session: Session; controls: SessionControls; onHow(): void }) {
   const state = useBeatState();
   const position = useBeatPosition();
-  if (state.status === 'paused') return <Paused session={session} controls={controls} state={state} />;
+  if (state.status === 'paused') return <Paused session={session} controls={controls} state={state} onHow={onHow} />;
   // Just after the last beat there is no position. Hold the last picture until the result screen.
   const at = position ?? { phase: 'playing', slot: session.go.slots - 1, from: 0 };
   if (at.from === 0 && at.phase !== 'playing') return <GetSet session={session} controls={controls} at={at} />;
@@ -73,7 +74,14 @@ function GetSet({ session, controls, at }: { session: Session; controls: Session
       </section>
       <Neck box={go.box} show={visible ? 'all' : 'one'} />
       <button className="btn2 outline" onClick={controls.toggleOnGetSet}>
-        {visible ? 'Hide the shape' : 'Show the shape'}
+        {visible ? (
+          <span>
+            Hide the shape
+            <small>This go won't count towards mastered</small>
+          </span>
+        ) : (
+          'Show the shape'
+        )}
       </button>
       <div className="count big" aria-hidden="true">
         {[1, 2, 3, 4].map((n, i) => (
@@ -83,15 +91,38 @@ function GetSet({ session, controls, at }: { session: Session; controls: Session
         ))}
       </div>
       <PauseButton />
+      <WaitBar wait={session.wait} />
     </main>
   );
 }
 
-const COUNT = ['1', '&', '2', '&', '3', '&', '4', '&'];
+/** Fills while Get set waits, so the count-in is no surprise. */
+function WaitBar({ wait }: { wait: number }) {
+  const bar = useRef<HTMLElement>(null);
+  const calm = useReduceMotion();
+  useEffect(() => {
+    let frame = 0;
+    const look = () => {
+      const gone = beat.waited();
+      // With Reduce Motion on, one step a second.
+      bar.current!.style.width = `${(calm ? Math.floor(gone * wait) / wait : gone) * 100}%`;
+      frame = requestAnimationFrame(look);
+    };
+    frame = requestAnimationFrame(look);
+    return () => cancelAnimationFrame(frame);
+  }, [wait, calm]);
+  return (
+    <div className="time-left" aria-hidden="true">
+      <i ref={bar} style={{ width: 0 }} />
+    </div>
+  );
+}
 
-/** The count, with a bar under it for each note as wide as the note is long. */
-function Count({ go, slot }: { go: Go; slot: number }) {
-  const at = ((slot % SLOTS_PER_BAR) + SLOTS_PER_BAR) % SLOTS_PER_BAR;
+export const COUNT = ['1', '&', '2', '&', '3', '&', '4', '&'];
+
+/** The count, with a bar under it for each note as wide as the note is long. Before slot 0, nothing is lit. */
+export function Count({ go, slot }: { go: Go; slot: number }) {
+  const at = slot < 0 ? -1 : slot % SLOTS_PER_BAR;
   const start = Math.max(0, slot - at);
   const notes = go.notes.filter((n) => n.slot >= start && n.slot < start + SLOTS_PER_BAR);
   return (
@@ -129,7 +160,7 @@ function Playing({ session, at }: { session: Session; at: BeatPosition }) {
       {song ? (
         <SongTiles go={go} now={now} next={next} hidden={!visible} step={countingIn ? 0 : at.slot - now.slot} />
       ) : (
-        <NoteTiles go={go} now={now} next={next} hidden={!visible} />
+        <NoteTiles go={go} now={now} next={next} hidden={!visible} bar={countingIn ? null : barOf(at.slot - now.slot)} />
       )}
       {countingIn ? <CountIn slot={at.slot} waiting={at.phase === 'waiting'} /> : <Count go={go} slot={at.slot} />}
       {visible && (
@@ -166,6 +197,9 @@ const CountIn = ({ slot, waiting }: { slot: number; waiting: boolean }) => {
   );
 };
 
+/** Which bar of a run, from 0. */
+export const barOf = (step: number): number => Math.floor(step / SLOTS_PER_BAR);
+
 interface Tiles {
   go: Go;
   now: Cue;
@@ -173,18 +207,31 @@ interface Tiles {
   hidden: boolean;
 }
 
-const NoteTiles = memo(function NoteTiles({ go, now, next, hidden }: Tiles) {
+interface NoteTilesProps extends Tiles {
+  /** Any start only: which bar of the run is playing. */
+  bar?: number | null;
+  /** The demo's tiles have less height. */
+  short?: boolean;
+}
+
+export const NoteTiles = memo(function NoteTiles({ go, now, next, hidden, bar = null, short = false }: NoteTilesProps) {
   const starts = go.exercise === 'anyStart';
   return (
     <section className={`now ${hidden ? 'hid' : ''}`}>
       <div className="ink">
         <span className="lab">{starts ? 'Start on' : 'Now'}</span>
-        <BigDot label={labelOf(go, now.place)} mode="now" shift={hidden ? [0, 0] : [4, 3]} room={starts && !hidden ? 10 : 0} />
+        <BigDot label={labelOf(go, now.place)} mode="now" shift={hidden ? [0, 0] : starts ? [2, 1.5] : [4, 3]} room={starts && !hidden ? 10 : 0} />
+        {starts && (
+          <span className="two-bars" aria-hidden="true">
+            <i className={bar !== null ? 'on' : ''} />
+            <i className={bar === 1 ? 'on' : ''} />
+          </span>
+        )}
       </div>
       <div className="ink">
         <span className="lab">{starts ? 'Then' : 'Next'}</span>
         {next ? (
-          <BigDot label={labelOf(go, next.place)} mode="next" shift={hidden ? [0, 0] : [1, 7]} />
+          <BigDot label={labelOf(go, next.place)} mode="next" shift={hidden ? [0, 0] : [1, 7]} corner={short} />
         ) : (
           <b className="d end">End</b>
         )}
@@ -193,7 +240,7 @@ const NoteTiles = memo(function NoteTiles({ go, now, next, hidden }: Tiles) {
   );
 });
 
-function SongTiles({ go, now, next, hidden, step }: Tiles & { step: number }) {
+export function SongTiles({ go, now, next, hidden, step }: Tiles & { step: number }) {
   return (
     <section className={`now song ${hidden ? 'hid' : ''}`}>
       <div className="sq-now">
@@ -221,7 +268,14 @@ function SongTiles({ go, now, next, hidden, step }: Tiles & { step: number }) {
   );
 }
 
-function Paused({ session, controls, state }: { session: Session; controls: SessionControls; state: BeatState }) {
+interface PausedProps {
+  session: Session;
+  controls: SessionControls;
+  state: BeatState;
+  onHow(): void;
+}
+
+function Paused({ session, controls, state, onHow }: PausedProps) {
   const { go, visible, shown, opened } = session;
   const settled = useSettled();
   const { min, max, step } = curriculum.tempo;
@@ -261,6 +315,9 @@ function Paused({ session, controls, state }: { session: Session; controls: Sess
       <button className="btn2 purple show-shape" onClick={controls.toggleOnPaused}>
         <b className="d">{shape}</b>
         <span>{effect}</span>
+      </button>
+      <button className="btn2 outline" onClick={onHow}>
+        How this works
       </button>
       <div className="pair">
         <button className="btn2 outline" onClick={controls.startAgain}>

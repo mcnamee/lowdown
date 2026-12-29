@@ -22,7 +22,14 @@ function noteFor(p: Progress, practice: Practice, date: string): string | null {
   return getBox(curriculum, box).openStringBox ? 'Open strings, new fingers. It starts showing.' : null;
 }
 
-export function Today({ store, onStart, onTab }: { store: ProgressStore; onStart(): void; onTab(tab: Tab): void }) {
+interface TodayProps {
+  store: ProgressStore;
+  onStart(): void;
+  onHow(): void;
+  onTab(tab: Tab): void;
+}
+
+export function Today({ store, onStart, onHow, onTab }: TodayProps) {
   const { progress: p, status, change } = store;
   const { updateReady } = useSyncExternalStore(subscribeOffline, getOfflineState);
   const backup = useBackup(store);
@@ -41,11 +48,16 @@ export function Today({ store, onStart, onTab }: { store: ProgressStore; onStart
     <main className="screen light">
       <header className="top">
         <Wordmark on="cream" />
-        <b>About 10 minutes</b>
+        <button className="btn2 outline" onClick={onHow}>
+          How this works
+        </button>
       </header>
       <section className="tile green today">
         <h1 className="d">{done ? 'Done for today.' : allMastered ? 'Keep it sharp.' : "Today's practice"}</h1>
-        <p className="box-name">{keep(boxName(curriculum, box))}</p>
+        <div className="box-name">
+          <p>{keep(boxName(curriculum, box))}</p>
+          <p>About 10 minutes</p>
+        </div>
         {status === 'unreadable' ? (
           <div className="trouble" role="alert">
             <p>Your results didn't load.</p>

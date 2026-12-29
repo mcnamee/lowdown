@@ -48,14 +48,22 @@ export function upAndDown(start: number, count: number): number[] {
   return places;
 }
 
-function anyStart(shape: Shape, slots: number, random: Random): Pick<Go, 'cues' | 'notes'> {
-  const each = 2 * SLOTS_PER_BAR;
+type Score = Pick<Go, 'cues' | 'notes'>;
+
+const RUN = 2 * SLOTS_PER_BAR;
+
+function anyStart(shape: Shape, slots: number, random: Random): Score {
   const starts = shuffle(random, shape.notes.map((_, place) => place));
-  if (starts.length * each !== slots) throw new Error('Any start needs two bars for each note in the shape');
+  if (starts.length * RUN !== slots) throw new Error('Any start needs two bars for each note in the shape');
+  return runsFrom(starts, shape);
+}
+
+/** One two-bar run for each start. */
+function runsFrom(starts: readonly number[], shape: Shape): Score {
   return {
-    cues: starts.map((place, i) => ({ slot: i * each, place })),
+    cues: starts.map((place, i) => ({ slot: i * RUN, place })),
     notes: starts.flatMap((start, i) =>
-      upAndDown(start, starts.length).map((place, j) => ({ slot: i * each + j, length: 1, place })),
+      upAndDown(start, shape.notes.length).map((place, j) => ({ slot: i * RUN + j, length: 1, place })),
     ),
   };
 }
@@ -115,15 +123,19 @@ function anyOrder(
   slots: number,
   tempo: number,
   random: Random,
-): Pick<Go, 'cues' | 'notes'> {
-  const each = SLOTS_PER_BAR / 2;
-  const calls = anyOrderCalls(shape, slots / each, tempo, c.anyOrder, random);
+): Score {
+  return twiceEach(anyOrderCalls(shape, slots / CALL, tempo, c.anyOrder, random));
+}
+
+const CALL = SLOTS_PER_BAR / 2;
+
+function twiceEach(calls: readonly number[]): Score {
   return {
-    cues: calls.map((place, i) => ({ slot: i * each, place })),
+    cues: calls.map((place, i) => ({ slot: i * CALL, place })),
     // Each note is played twice: long, then short, then a gap to move the hand.
     notes: calls.flatMap((place, i) => [
-      { slot: i * each, length: 2, place },
-      { slot: i * each + 2, length: 1, place },
+      { slot: i * CALL, length: 2, place },
+      { slot: i * CALL + 2, length: 1, place },
     ]),
   };
 }
@@ -134,7 +146,7 @@ function placeOf(shape: Shape, label: string): number {
   return place;
 }
 
-function inASong(c: Curriculum, shape: Shape, slots: number, id: PatternId): Pick<Go, 'cues' | 'notes'> {
+function inASong(c: Curriculum, shape: Shape, slots: number, id: PatternId): Score {
   const pattern = c.patterns.find((p) => p.id === id);
   const walks = pattern?.walks[shape.id];
   if (!pattern || !walks) throw new Error(`No pattern ${id} for ${shape.name}`);
@@ -170,7 +182,7 @@ export function buildGo(c: Curriculum, { box, exercise, tempo, pattern }: GoRequ
   switch (exercise) {
     case 'anyStart':
       // Each run is two bars, and should always come in on its start note.
-      return { ...base, restartEvery: 2 * SLOTS_PER_BAR, ...anyStart(shape, slots, random) };
+      return { ...base, restartEvery: RUN, ...anyStart(shape, slots, random) };
     case 'anyOrder':
       return { ...base, ...anyOrder(c, shape, slots, tempo, random) };
     case 'inASong': {
@@ -178,6 +190,32 @@ export function buildGo(c: Curriculum, { box, exercise, tempo, pattern }: GoRequ
       return { ...base, pattern: id, ...inASong(c, shape, slots, id) };
     }
   }
+}
+
+/**
+ * The How this works demo, from section 7 of the curriculum. It is a go in every way, but short, slow
+ * and the same each time. It ends on its last note, so there is nothing after it.
+ */
+export function buildDemo(c: Curriculum, box: BoxId, exercise: ExerciseId, pattern: PatternId): Go {
+  const shape = getShape(c, box);
+  const { demoTempo, demoStart, demoNextStart, demoCalls } = c.howThisWorks;
+  const score = {
+    anyStart: () => runsFrom([demoStart, placeOf(shape, demoNextStart)], shape),
+    anyOrder: () => twiceEach(demoCalls.map((label) => placeOf(shape, label))),
+    inASong: () => inASong(c, shape, 3 * SLOTS_PER_BAR, pattern),
+  }[exercise]();
+  const last = exercise === 'anyOrder' ? score.notes.at(-1)!.slot : 2 * SLOTS_PER_BAR;
+  return {
+    box,
+    exercise,
+    tempo: demoTempo,
+    ...(exercise === 'inASong' && { pattern }),
+    slots: last + 1,
+    cues: score.cues,
+    notes: score.notes.filter((note) => note.slot <= last),
+    drums: getExercise(c, exercise).drums,
+    restartEvery: last + 1,
+  };
 }
 
 export interface GoMoment {

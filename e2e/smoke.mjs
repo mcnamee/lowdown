@@ -1,13 +1,31 @@
 // Plays the built app in Chromium at iPhone size. Run `npm run build` first.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { launchImage, launchMedia, launchScreens } from '../launch-screens.ts';
-import { button, DIST, IPHONE, launch, MINI_IPHONE, phone, pixelsApart, saved, serve, settle, SMALL_IPHONE, text, turn } from './harness.mjs';
+import {
+  button,
+  DIST,
+  IPHONE,
+  launch,
+  MINI_IPHONE,
+  phone,
+  pixelsApart,
+  saved,
+  savedRecord,
+  seasoned,
+  seed,
+  serve,
+  settle,
+  SMALL_IPHONE,
+  text,
+  throughHow,
+  turn,
+} from './harness.mjs';
 
-const browser = await launch();
 const tests = [];
 const test = (name, run) => tests.push({ name, run });
 const FAST = 40;
@@ -35,7 +53,10 @@ async function playGo(page, { tempo } = {}) {
   await heading(page, 'How was that?').waitFor();
 }
 
-test('first open to a saved result, then a reload keeps it', async (site) => {
+/** From anywhere in a go to its result screen. */
+const playOut = (page) => heading(page, 'How was that?').waitFor();
+
+test('first open to a saved result, then a reload keeps it', async (site, browser) => {
   const context = await phone(browser, { installed: false, speed: FAST });
   const page = await context.newPage();
   await page.goto(site.url);
@@ -46,6 +67,14 @@ test('first open to a saved result, then a reload keeps it', async (site) => {
   assert.deepEqual(await page.locator('.tempos dd').allTextContents(), ['70 BPM', '60 BPM', '70 BPM']);
   assert.equal(await button(page, 'Hidden').getAttribute('aria-pressed'), 'true');
   await button(page, 'Start').click();
+  // The first ever go. Hidden, it counts like any other.
+  await button(page, 'Show me').waitFor();
+  await settle(page);
+  await button(page, 'Show me').click();
+  await settle(page);
+  await button(page, 'Hide the shape').click();
+  await text(page, 'Shape hidden. This go can count.').waitFor();
+  await button(page, "I'm ready").click();
   await page.getByText('1 at E string, fret 3, middle finger.').waitFor();
   await playGo(page);
   assert.equal(await saved(page).then((p) => p.goCount), 0, 'nothing is saved before a tap');
@@ -70,8 +99,8 @@ test('first open to a saved result, then a reload keeps it', async (site) => {
   return context;
 });
 
-test('a box goes to mastered across two dates, not one', async (site) => {
-  const context = await phone(browser, { speed: FAST });
+test('a box goes to mastered across two dates, not one', async (site, browser) => {
+  const context = await seasoned(browser, site.url, { speed: FAST });
   const page = await context.newPage();
   await page.clock.setFixedTime(new Date(2026, 2, 1, 9));
   await page.goto(site.url);
@@ -123,8 +152,8 @@ test('a box goes to mastered across two dates, not one', async (site) => {
   return context;
 });
 
-test('showing the shape at any point stops a go counting', async (site) => {
-  const context = await phone(browser, { speed: 20 });
+test('showing the shape at any point stops a go counting', async (site, browser) => {
+  const context = await seasoned(browser, site.url, { speed: 20 });
   const page = await context.newPage();
   await page.goto(site.url);
   await button(page, 'Start').click();
@@ -151,8 +180,8 @@ test('showing the shape at any point stops a go counting', async (site) => {
   return context;
 });
 
-test('backup, then restore on a clean phone', async (site) => {
-  const context = await phone(browser, { speed: FAST });
+test('backup, then restore on a clean phone', async (site, browser) => {
+  const context = await seasoned(browser, site.url, { speed: FAST });
   const page = await context.newPage();
   await page.goto(site.url);
   await button(page, 'Start').click();
@@ -188,8 +217,8 @@ test('backup, then restore on a clean phone', async (site) => {
   return other;
 });
 
-test('a full practice with the network off, from a cold open', async (site) => {
-  const context = await phone(browser, { speed: FAST });
+test('a full practice with the network off, from a cold open', async (site, browser) => {
+  const context = await seasoned(browser, site.url, { speed: FAST });
   const first = await context.newPage();
   await first.goto(site.url);
   await first.evaluate(() => navigator.serviceWorker.ready);
@@ -214,18 +243,32 @@ test('a full practice with the network off, from a cold open', async (site) => {
   return context;
 });
 
-test('an update waits for the next open, and never stops a go', async (site) => {
-  // The new version is told apart by its base path: whichever one this build doesn't use.
-  const pinned = readFileSync(join(DIST, 'index.html'), 'utf8').includes('src="/lowdown/');
-  const newBase = pinned ? './' : '/lowdown/';
-  const folder = mkdtempSync(join(tmpdir(), 'lowdown-v2-'));
-  execFileSync('npx', ['vite', 'build', '--outDir', folder, '--emptyOutDir'], {
-    env: { ...process.env, BASE_PATH: newBase },
-    stdio: 'ignore',
+// A new version is told apart by its base path: whichever one this build doesn't use.
+const pinned = readFileSync(join(DIST, 'index.html'), 'utf8').includes('src="/lowdown/');
+const newBase = pinned ? './' : '/lowdown/';
+const newScript = `script[src^="${newBase}assets/"]`;
+let newVersion;
+/** Builds the new version once, and gives its folder. */
+const buildNewVersion = () =>
+  (newVersion ??= (async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'lowdown-v2-'));
+    await promisify(execFile)('npx', ['vite', 'build', '--outDir', folder, '--emptyOutDir'], {
+      env: { ...process.env, BASE_PATH: newBase },
+    });
+    return folder;
+  })());
+/** Has the open app download whatever the site now serves. */
+const download = (page) =>
+  page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    await registration.update();
+    while (!registration.waiting) await new Promise((r) => setTimeout(r, 50));
   });
-  const newScript = `script[src^="${newBase}assets/"]`;
+
+test('an update waits for the next open, and never stops a go', async (site, browser) => {
+  const folder = await buildNewVersion();
   const isNew = (page) => page.evaluate((script) => Boolean(document.querySelector(script)), newScript);
-  const context = await phone(browser);
+  const context = await seasoned(browser, site.url);
   const page = await context.newPage();
   await page.goto(site.url);
   await page.evaluate(() => navigator.serviceWorker.ready);
@@ -233,12 +276,8 @@ test('an update waits for the next open, and never stops a go', async (site) => 
   await button(page, 'Start').click();
   await page.locator('.count.big .on').waitFor();
   site.folder = folder;
-  await page.evaluate(async () => {
-    window.stillHere = true;
-    const registration = await navigator.serviceWorker.getRegistration();
-    await registration.update();
-    while (!registration.waiting) await new Promise((r) => setTimeout(r, 50));
-  });
+  await page.evaluate(() => (window.stillHere = true));
+  await download(page);
   await page.locator('.playing').waitFor();
   await page.waitForTimeout(1500);
   assert.equal(await page.evaluate(() => window.stillHere), true);
@@ -254,7 +293,7 @@ test('an update waits for the next open, and never stops a go', async (site) => 
   return context;
 });
 
-test('a half-finished deploy never replaces the saved app', async (site) => {
+test('a half-finished deploy never replaces the saved app', async (site, browser) => {
   const context = await phone(browser);
   const page = await context.newPage();
   await page.goto(site.url);
@@ -279,7 +318,7 @@ test('a half-finished deploy never replaces the saved app', async (site) => {
   return context;
 });
 
-test('every link in the page works at /lowdown/, and launch images stay out of the offline download', async (site) => {
+test('every link in the page works at /lowdown/, and launch images stay out of the offline download', async (site, browser) => {
   const context = await phone(browser);
   const page = await context.newPage();
   await page.goto(site.url);
@@ -306,7 +345,7 @@ test('every link in the page works at /lowdown/, and launch images stay out of t
   return context;
 });
 
-test('each iPhone picks one launch image, and the first paint matches it', async (site) => {
+test('each iPhone picks one launch image, and the first paint matches it', async (site, browser) => {
   let context;
   for (const screen of launchScreens) {
     const { width, height, scale } = screen;
@@ -334,7 +373,7 @@ test('each iPhone picks one launch image, and the first paint matches it', async
   return context;
 });
 
-test('the splash stays until progress has loaded, then goes at once', async (site) => {
+test('the splash stays until progress has loaded, then goes at once', async (site, browser) => {
   const context = await phone(browser);
   await context.addInitScript(() => {
     const { open } = IDBFactory.prototype;
@@ -369,8 +408,8 @@ test('the splash stays until progress has loaded, then goes at once', async (sit
   return context;
 });
 
-test('a double tap on Pause, or a late one, presses nothing else', async (site) => {
-  const context = await phone(browser, { speed: 10 });
+test('a double tap on Pause, or a late one, presses nothing else', async (site, browser) => {
+  const context = await seasoned(browser, site.url, { speed: 10 });
   const page = await context.newPage();
   await page.goto(site.url);
   await button(page, 'Start').click();
@@ -393,14 +432,14 @@ test('a double tap on Pause, or a late one, presses nothing else', async (site) 
   await button(page, 'Pause').click();
   await heading(page, 'Paused.').waitFor();
   await settle(page);
-  assert.equal(await page.evaluate(() => window.stabs), 18, 'six buttons, three times');
+  assert.equal(await page.evaluate(() => window.stabs), 21, 'seven buttons, three times');
   assert.equal(await heading(page, 'Paused.').count(), 1, 'still paused');
   assert.equal(await page.locator('.tempo b').textContent(), '70', 'tempo not touched');
   assert.equal(await page.locator('.neck').count(), 0, 'shape not opened');
   await button(page, 'Carry on').click();
   await heading(page, 'How was that?').waitFor();
   await settle(page);
-  assert.equal(await page.evaluate(() => window.stabs), 27, 'three answers, three times');
+  assert.equal(await page.evaluate(() => window.stabs), 30, 'three answers, three times');
   assert.equal(await heading(page, 'How was that?').count(), 1);
   assert.equal((await saved(page)).goCount, 0, 'nothing answered by accident');
   await answer(page, 'Nearly');
@@ -409,8 +448,8 @@ test('a double tap on Pause, or a late one, presses nothing else', async (site) 
   return context;
 });
 
-test('Get set says what to play, and holds eight seconds the first time and four after', async (site) => {
-  const context = await phone(browser, { speed: FAST });
+test('Get set says what to play, and holds eight seconds the first time and four after', async (site, browser) => {
+  const context = await seasoned(browser, site.url, { speed: 15 });
   // The beat makes one gain node each time it starts. The first hit after it is the count-in.
   await context.addInitScript(() => {
     window.holds = [];
@@ -422,7 +461,7 @@ test('Get set says what to play, and holds eight seconds the first time and four
     };
     const { start } = AudioBufferSourceNode.prototype;
     AudioBufferSourceNode.prototype.start = function (at) {
-      // The clock runs fast here, so a slow machine adds a little. Only four or eight matters.
+      // The clock runs fast here, so a slow machine adds a little. Any faster, and it could add seconds. Only four or eight matters.
       if (began !== null) window.holds.push(at - began < 6 ? 4 : 8);
       began = null;
       return start.call(this, at);
@@ -455,10 +494,11 @@ test('Get set says what to play, and holds eight seconds the first time and four
   await text(page, 'Root six times, then walk to the next chord.').waitFor();
   await playGo(page);
   assert.deepEqual(await holds(), [8]);
-  await context.close();
+  return context;
+});
 
-  // At real speed, there is time to change the shape. It starts the same wait again.
-  const slow = await phone(browser);
+test('changing the shape on Get set starts the same wait again', async (site, browser) => {
+  const slow = await seasoned(browser, site.url);
   const calm = await slow.newPage();
   await calm.goto(site.url);
   await button(calm, 'Start').click();
@@ -472,8 +512,8 @@ test('Get set says what to play, and holds eight seconds the first time and four
   return slow;
 });
 
-test('Any start comes back in on its start note after a pause', async (site) => {
-  const context = await phone(browser);
+test('Any start comes back in on its start note after a pause', async (site, browser) => {
+  const context = await seasoned(browser, site.url);
   const page = await context.newPage();
   await page.goto(site.url);
   await button(page, 'Start').click();
@@ -491,11 +531,11 @@ test('Any start comes back in on its start note after a pause', async (site) => 
   return context;
 });
 
-test('a phone on its side keeps the full upright screen, either way round', async (site) => {
+test('a phone on its side keeps the full upright screen, either way round', async (site, browser) => {
   let context;
   for (const size of [IPHONE, MINI_IPHONE, SMALL_IPHONE]) {
     await context?.close();
-    context = await phone(browser, { viewport: size });
+    context = await seasoned(browser, site.url, { viewport: size });
     const page = await context.newPage();
     await page.goto(site.url);
     await button(page, 'Start').click();
@@ -549,8 +589,8 @@ test('a phone on its side keeps the full upright screen, either way round', asyn
   return context;
 });
 
-test('hiding the app pauses the go, and it waits for a tap', async (site) => {
-  const context = await phone(browser);
+test('hiding the app pauses the go, and it waits for a tap', async (site, browser) => {
+  const context = await seasoned(browser, site.url);
   const page = await context.newPage();
   await page.goto(site.url);
   await button(page, 'Start').click();
@@ -569,22 +609,459 @@ test('hiding the app pauses the go, and it waits for a tap', async (site) => {
   return context;
 });
 
-const only = process.argv[2];
-let failed = 0;
-for (const { name, run } of tests.filter((t) => !only || t.name.includes(only))) {
-  const site = await serve();
-  const began = Date.now();
-  const took = () => `${Math.round((Date.now() - began) / 1000)}s`;
-  try {
-    const context = await run(site);
-    assert.deepEqual(context.errors, [], 'no errors in the page');
-    console.log(`pass  ${name} (${took()})`);
-  } catch (error) {
-    failed++;
-    console.log(`FAIL  ${name} (${took()})\n${error.stack}`);
+/** Exactly what the first release saved on a real phone. Never edit it. */
+const FIRST_RELEASE = {
+  version: 1,
+  progress: {
+    goCount: 1,
+    practiceDays: 1,
+    lastPractised: '2026-03-01',
+    boxes: {
+      'home:G': {
+        showing: false,
+        lastGo: 1,
+        pattern: 'A',
+        exercises: { anyStart: { nextTempo: 100, nearlies: 0, cleanDays: ['2026-03-01'], bestClean: 100 } },
+      },
+    },
+    practice: {
+      date: '2026-03-01',
+      box: 'home:G',
+      goes: [{ exercise: 'anyStart', result: 'clean', countedClean: true }],
+      done: true,
+    },
+    last: {
+      go: { box: 'home:G', exercise: 'anyStart', tempo: 100, shapeShown: false, result: 'clean', date: '2026-03-01' },
+      before: { practiceDays: 0, lastPractised: null, practice: null, box: null },
+    },
+  },
+};
+const ABOUT = "Play your bass along with the drums. lowdown can't hear you. After 16 bars, you say how it went.";
+const WONT_COUNT = "The shape is showing for this first go, so it won't count towards mastered.";
+const pill = (page) => page.locator('.bar .pill').textContent();
+
+test('results from the first release survive an update, and How this works still comes first', async (site, browser) => {
+  const context = await phone(browser, { speed: FAST });
+  await seed(context, site.url, FIRST_RELEASE);
+  const page = await context.newPage();
+  await page.clock.setFixedTime(new Date(2026, 2, 1, 18));
+  await page.goto(site.url);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await heading(page, 'Done for today.').waitFor();
+  site.folder = await buildNewVersion();
+  await download(page);
+  await page.close();
+
+  const next = await context.newPage();
+  await next.clock.setFixedTime(new Date(2026, 2, 1, 18));
+  await next.goto(site.url);
+  await next.waitForFunction((script) => document.querySelector(script) && document.querySelector('.today'), newScript);
+  await heading(next, 'Done for today.').waitFor();
+  assert.deepEqual(await next.locator('.tempos dd').allTextContents(), ['100 BPM', '60 BPM', '70 BPM']);
+  assert.deepEqual(await savedRecord(next), FIRST_RELEASE, 'opening the new version changes nothing');
+
+  // Start shows How this works. Backing out loses nothing.
+  await button(next, 'Start').click();
+  await text(next, ABOUT).waitFor();
+  await heading(next, 'Any order').waitFor();
+  await settle(next);
+  await button(next, 'Back').click();
+  await heading(next, 'Done for today.').waitFor();
+  assert.deepEqual(await savedRecord(next), FIRST_RELEASE);
+
+  await button(next, 'Start').click();
+  await throughHow(next);
+  await playGo(next);
+  await answer(next, 'Nearly');
+  await heading(next, 'Nearly.').waitFor();
+  const { version, progress } = await savedRecord(next);
+  assert.equal(version, 2);
+  assert.deepEqual(progress.explained, ['anyOrder']);
+  assert.equal(progress.goCount, 2);
+  assert.deepEqual(progress.boxes['home:G'].exercises.anyStart, FIRST_RELEASE.progress.boxes['home:G'].exercises.anyStart);
+  return context;
+});
+
+test('a first release backup restores unchanged, and does not bring How this works back', async (site, browser) => {
+  const file = { app: 'lowdown', savedAt: '2026-03-01T09:00:00.000Z', ...FIRST_RELEASE };
+  const restore = async (page) => {
+    await page.goto(site.url);
+    await button(page, 'Grid').click();
+    const buffer = Buffer.from(JSON.stringify(file));
+    await page.locator('input[type=file]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer });
+    await button(page, 'Replace').click();
+    await text(page, 'Your progress is back.').waitFor();
+    await button(page, 'Today').click();
+    await button(page, 'Start').click();
+  };
+  const known = await seasoned(browser, site.url);
+  const page = await known.newPage();
+  await restore(page);
+  await text(page, 'Get set').waitFor();
+  const { explained, ...rest } = await saved(page);
+  assert.deepEqual(explained, ['anyStart', 'anyOrder', 'inASong']);
+  assert.deepEqual(rest.boxes, FIRST_RELEASE.progress.boxes);
+  assert.deepEqual(rest.last, FIRST_RELEASE.progress.last);
+  await known.close();
+
+  const other = await phone(browser);
+  const fresh = await other.newPage();
+  await restore(fresh);
+  await text(fresh, ABOUT).waitFor();
+  assert.deepEqual(await saved(fresh), { ...FIRST_RELEASE.progress, explained: [] });
+  return other;
+});
+
+test('the first time through all three, with the network off', async (site, browser) => {
+  const context = await phone(browser, { speed: FAST });
+  const first = await context.newPage();
+  await first.goto(site.url);
+  await first.evaluate(() => navigator.serviceWorker.ready);
+  await first.close();
+  site.up = false;
+  await context.setOffline(true);
+  await context.addInitScript(() => {
+    window.sounds = 0;
+    const { start } = AudioBufferSourceNode.prototype;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      window.sounds++;
+      return start.apply(this, args);
+    };
+  });
+  const page = await context.newPage();
+  await page.goto(site.url);
+  await button(page, 'Start').click();
+  let sounds = 0;
+  for (const name of ['Any start', 'Any order', 'In a song']) {
+    await heading(page, name).waitFor();
+    assert.equal(await text(page, ABOUT).count(), name === 'Any start' ? 1 : 0, 'the app is explained once');
+    await settle(page);
+    await button(page, 'Show me').click();
+    await text(page, WONT_COUNT).waitFor();
+    await page.waitForTimeout(1500);
+    assert.equal(await page.evaluate(() => window.sounds), sounds, 'the demo is silent');
+    assert.equal(await text(page, 'Get set').count(), 0, 'nothing starts by itself');
+    await button(page, "I'm ready").click();
+    await text(page, 'Get set').waitFor();
+    assert.equal(await pill(page), 'Showing');
+    await text(page, "This go won't count towards mastered").waitFor();
+    await page.locator('.playing .neck').waitFor();
+    await playOut(page);
+    await answer(page, 'Nearly');
+    await page.getByText('Same tempo. Go again. Shape hidden.').waitFor();
+    await button(page, 'Next go').click();
+    // Straight to Get set from here on, with the box's own setting.
+    for (let more = 1; more < (name === 'Any order' ? 3 : 2); more++) {
+      await text(page, 'Get set').waitFor();
+      assert.equal(await pill(page), 'Hidden');
+      await playOut(page);
+      await answer(page, 'Nearly');
+      await heading(page, 'Nearly.').waitFor();
+      assert.equal(await page.getByText('Shape hidden.').count(), 0);
+      if (name !== 'In a song') await button(page, 'Next go').click();
+    }
+    sounds = await page.evaluate(() => window.sounds);
   }
-  for (const context of browser.contexts()) await context.close();
-  site.close();
+  await text(page, '7 goes. Home in G.').waitFor();
+  const p = await saved(page);
+  assert.deepEqual(p.explained, ['anyStart', 'anyOrder', 'inASong']);
+  assert.equal(p.boxes['home:G'].showing, false);
+  assert.ok(Object.values(p.boxes['home:G'].exercises).every((e) => e.cleanDays.length === 0));
+  await page.reload();
+  await button(page, 'Start').click();
+  await text(page, 'Get set').waitFor();
+  return context;
+});
+
+test('Start again and a tempo change keep the first go, and Finish here uses it up', async (site, browser) => {
+  const context = await phone(browser);
+  const page = await context.newPage();
+  await page.goto(site.url);
+  await button(page, 'Start').click();
+  // Backing out leaves it for next time.
+  await settle(page);
+  await button(page, 'Show me').click();
+  await settle(page);
+  await button(page, 'Back').click();
+  await settle(page);
+  await button(page, 'Back').click();
+  await button(page, 'Start').click();
+  await throughHow(page);
+  await pause(page);
+  await button(page, 'Start again').click();
+  assert.equal(await pill(page), 'Showing');
+  assert.equal((await saved(page)).boxes['home:G']?.showing ?? false, false, 'the box keeps its setting');
+  await pause(page);
+  await button(page, 'Faster').click();
+  await button(page, 'Carry on').click();
+  await page.locator('.bar', { hasText: '80 BPM' }).waitFor();
+  assert.equal(await pill(page), 'Showing');
+  // Hidden by the player, it stays hidden.
+  await page.getByRole('button', { name: /^Hide the shape/ }).click();
+  await pause(page);
+  await button(page, 'Start again').click();
+  assert.equal(await pill(page), 'Hidden');
+  // Bringing it back is for this go only.
+  await button(page, 'Show the shape').click();
+  assert.equal(await pill(page), 'Showing');
+  await pause(page);
+  await button(page, 'Finish here').click();
+  assert.equal(await button(page, 'Hidden').getAttribute('aria-pressed'), 'true');
+  await button(page, 'Start').click();
+  await text(page, 'Get set').waitFor();
+  assert.equal(await pill(page), 'Hidden');
+  return context;
+});
+
+test('a double tap on Show me never starts the go', async (site, browser) => {
+  const context = await phone(browser);
+  const page = await context.newPage();
+  await page.goto(site.url);
+  await button(page, 'Start').click();
+  await settle(page);
+  const { x, y, width, height } = await button(page, 'Show me').boundingBox();
+  const under = await page.evaluate(
+    async ([x, y]) => {
+      const tap = () => document.elementFromPoint(x, y).closest('button').click();
+      const seen = [];
+      tap();
+      for (const wait of [30, 250, 250]) {
+        await new Promise((r) => setTimeout(r, wait));
+        seen.push(document.elementFromPoint(x, y).closest('button')?.textContent);
+        tap();
+      }
+      return seen;
+    },
+    [x + width / 2, y + height / 2],
+  );
+  assert.deepEqual(under, ["I'm ready", "I'm ready", "I'm ready"], 'the same place on the glass');
+  await page.waitForTimeout(500);
+  await text(page, WONT_COUNT).waitFor();
+  assert.equal(await saved(page), undefined);
+  await button(page, "I'm ready").click();
+  await text(page, 'Get set').waitFor();
+  return context;
+});
+
+test('the demo plays every note once, in time, then stops', async (site, browser) => {
+  const context = await phone(browser);
+  const page = await context.newPage();
+  await page.goto(site.url);
+  await button(page, 'Start').click();
+  await settle(page);
+  await page.evaluate(() => {
+    window.steps = [];
+    const look = () => {
+      const cells = [...document.querySelectorAll('.demo .cells span')];
+      const lit = cells.findIndex((c) => c.className === 'on');
+      const big = document.querySelector('.demo .now [role=img]')?.getAttribute('aria-label');
+      const last = window.steps.at(-1);
+      if (cells.length && (lit !== last?.lit || big !== last?.big)) window.steps.push({ lit, big, at: performance.now() });
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await button(page, 'Show me').click();
+  await page.waitForTimeout(12_000);
+  const steps = await page.evaluate(() => window.steps.splice(0));
+  const slots = Array.from({ length: 17 }, (_, i) => i);
+  assert.deepEqual(steps.map((s) => s.lit), [-1, ...slots.map((i) => i % 8)]);
+  assert.deepEqual(steps.map((s) => s.big), ['note 4', ...slots.map((i) => (i < 16 ? 'note 4' : 'note 1'))]);
+  steps.slice(1).forEach((s, i) => assert.ok(Math.abs(s.at - steps[1].at - i * 600) < 100, `step ${i} is in time`));
+  await text(page, 'End').waitFor();
+
+  await button(page, 'Watch again').click();
+  await text(page, 'End').waitFor({ state: 'detached' });
+  await page.locator('.demo .cells .on').waitFor();
+  assert.equal(await page.locator('.demo .now [role=img]').first().getAttribute('aria-label'), 'note 4');
+  // Leaving the app stops it, and it waits at the start.
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.visibilityState;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForTimeout(1500);
+  assert.equal(await page.locator('.demo .cells .on').count(), 0);
+  await button(page, 'Watch again').click();
+  await page.locator('.demo .cells .on').waitFor();
+  return context;
+});
+
+test('with Reduce Motion, the demo is the notes in a row', async (site, browser) => {
+  const context = await phone(browser, { reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  await page.goto(site.url);
+  const bars = () => page.locator('.in-a-row [role=img][aria-label^="Bar"]').evaluateAll((all) => all.map((e) => e.getAttribute('aria-label')));
+  const wanted = {
+    'Any start': ['Bar 1: 4, 5, 6, 7, 8, 7, 6, 5', 'Bar 2: 4, 3, 2, 1, 2, 3, 4', 'Bar 3: 1'],
+    'Any order': ['Bar 1: 1, 1, 5, 5', 'Bar 2: 3, 3, 7, 7'],
+    'In a song': ['Bar 1: 1, 1, 1, 1, 1, 1, 3, 4', 'Bar 2: 5, 5, 5, 5, 5, 5, 8, 7', 'Bar 3: 6'],
+  };
+  await button(page, 'How this works').click();
+  await settle(page);
+  for (const [name, notes] of Object.entries(wanted)) {
+    await button(page, name).click();
+    await button(page, 'Show me').click();
+    assert.deepEqual(await bars(), notes);
+    assert.equal(await button(page, 'Watch again').count(), 0);
+    const before = await page.screenshot();
+    await page.waitForTimeout(1500);
+    assert.ok((await pixelsApart(page, before, await page.screenshot())) < 20, 'nothing moves');
+    await button(page, 'Back').click();
+    await settle(page);
+  }
+  // The wait before a go still shows, one step a second.
+  await button(page, 'Back').click();
+  await button(page, 'Start').click();
+  await throughHow(page);
+  await page.waitForFunction(() => parseFloat(document.querySelector('.time-left i').style.width) >= 25);
+  return context;
+});
+
+test('How this works opens again from Today, and changes nothing', async (site, browser) => {
+  const context = await phone(browser);
+  await seed(context, site.url, FIRST_RELEASE);
+  const page = await context.newPage();
+  await page.clock.setFixedTime(new Date(2026, 2, 1, 18));
+  await page.goto(site.url);
+  await heading(page, 'Done for today.').waitFor();
+  await button(page, 'How this works').click();
+  await text(page, ABOUT).waitFor();
+  // Opens on what Start would play.
+  assert.equal(await button(page, 'Any order').getAttribute('aria-pressed'), 'true');
+  await settle(page);
+  for (const name of ['Any start', 'In a song']) {
+    await button(page, name).click();
+    await heading(page, name).waitFor();
+    await button(page, 'Show me').click();
+    await button(page, 'Watch again').waitFor();
+    assert.equal(await button(page, 'Hide the shape').count(), 0);
+    assert.equal(await page.locator('.demo .now.song').count(), name === 'In a song' ? 1 : 0);
+    await settle(page);
+    await button(page, 'Back').click();
+    await heading(page, name).waitFor();
+    await settle(page);
+  }
+  await button(page, 'Show me').click();
+  await settle(page);
+  await button(page, 'Back to Today').click();
+  await heading(page, 'Done for today.').waitFor();
+  assert.deepEqual(await savedRecord(page), FIRST_RELEASE);
+  // Reading isn't the first time. Start still explains it.
+  await button(page, 'Start').click();
+  await text(page, ABOUT).waitFor();
+  return context;
+});
+
+test('How this works opened from Paused keeps the go exactly as it was', async (site, browser) => {
+  const context = await seasoned(browser, site.url);
+  const page = await context.newPage();
+  await page.goto(site.url);
+  await button(page, 'Start').click();
+  await page.locator('.playing').waitFor({ timeout: 20_000 });
+  await page.waitForFunction(() => parseFloat(document.querySelector('.time-left i').style.width) * 1.28 >= 18, null, { timeout: 20_000 });
+  const dots = () => page.locator('.now [role=img]').evaluateAll((all) => all.map((e) => e.getAttribute('aria-label')));
+  const before = await dots();
+  await pause(page);
+  await page.locator('.show-shape').click();
+  const paused = await page.locator('.paused').innerText();
+  const record = await savedRecord(page);
+  for (const wayOut of ['Back to Paused', 'Back']) {
+    await button(page, 'How this works').click();
+    await heading(page, 'Any start').waitFor();
+    await settle(page);
+    await button(page, 'Any order').click();
+    if (wayOut === 'Back to Paused') {
+      await button(page, 'Show me').click();
+      await page.locator('.demo .cells .on').waitFor();
+      // A call or a switch away in the middle of reading.
+      await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    }
+    await button(page, wayOut).click();
+    await heading(page, 'Paused.').waitFor();
+    assert.equal(await page.locator('.paused').innerText(), paused);
+    await settle(page);
+  }
+  assert.deepEqual(await savedRecord(page), record);
+  await button(page, 'Carry on').click();
+  await page.locator('.playing .cells .on').waitFor();
+  assert.deepEqual(await dots(), before);
+  assert.equal(await page.evaluate(() => Math.round(parseFloat(document.querySelector('.time-left i').style.width) * 1.28)), 16);
+  assert.equal(await pill(page), 'Showing');
+  return context;
+});
+
+test('How this works fits every phone, either way round', async (site, browser) => {
+  const contexts = [];
+  const check = async (size) => {
+    for (const reducedMotion of ['no-preference', 'reduce']) {
+      const context = await phone(browser, { viewport: size, reducedMotion });
+      contexts.push(context);
+      const page = await context.newPage();
+      await page.goto(site.url);
+      const fits = async (what) => {
+        for (const way of ['left', 'upright']) {
+          await turn(page, size, way);
+          const over = await page.evaluate(() => {
+            const s = document.querySelector('.screen');
+            return [s.scrollHeight - s.clientHeight, s.scrollWidth - s.clientWidth];
+          });
+          assert.deepEqual(over, [0, 0], `${what} at ${size.width} x ${size.height}, ${way}`);
+        }
+      };
+      await button(page, 'How this works').click();
+      await settle(page);
+      for (const name of ['Any start', 'Any order', 'In a song']) {
+        await button(page, name).click();
+        await fits(`${name}, words`);
+        await button(page, 'Show me').click();
+        await fits(`${name}, demo`);
+        await settle(page);
+        await button(page, 'Back').click();
+        await settle(page);
+      }
+      await button(page, 'Back').click();
+      await button(page, 'Start').click();
+      await fits('first words');
+      await settle(page);
+      await button(page, 'Show me').click();
+      await fits('first demo');
+      const { y, height } = await button(page, "I'm ready").boundingBox();
+      assert.ok(y + height <= size.height - size.homeBar, "I'm ready is clear of the home bar");
+    }
+  };
+  await Promise.all([IPHONE, MINI_IPHONE, SMALL_IPHONE].map(check));
+  return { errors: contexts.flatMap((context) => context.errors) };
+});
+
+const only = process.argv[2];
+const waiting = tests.filter((t) => !only || t.name.includes(only));
+let failed = 0;
+
+/** Takes flows from the list until it is empty. Each worker has its own browser, and each flow its own site. */
+async function work() {
+  const browser = await launch();
+  for (let next = waiting.shift(); next; next = waiting.shift()) {
+    const { name, run } = next;
+    const site = await serve();
+    const began = Date.now();
+    const took = () => `${Math.round((Date.now() - began) / 1000)}s`;
+    try {
+      const context = await run(site, browser);
+      assert.deepEqual(context.errors, [], 'no errors in the page');
+      console.log(`pass  ${name} (${took()})`);
+    } catch (error) {
+      failed++;
+      console.log(`FAIL  ${name} (${took()})\n${error.stack}`);
+    }
+    for (const context of browser.contexts()) await context.close();
+    site.close();
+  }
+  await browser.close();
 }
-await browser.close();
+
+// Most of each flow is waiting on the beat, so a few can share a processor.
+const workers = Number(process.env.WORKERS) || Math.min(4, Math.max(2, availableParallelism()));
+await Promise.all(Array.from({ length: workers }, work));
 process.exit(failed ? 1 : 0);

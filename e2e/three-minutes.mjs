@@ -1,11 +1,11 @@
 // Plays real goes for three minutes of audio in Chromium, and compares three things on every eighth:
 // when each hit is booked, what the audio clock says, and what is on the screen.
 import assert from 'node:assert/strict';
-import { button, launch, phone, serve, settle } from './harness.mjs';
+import { button, launch, seasoned, serve, settle } from './harness.mjs';
 
 const browser = await launch();
 const site = await serve();
-const context = await phone(browser);
+const context = await seasoned(browser, site.url);
 await context.addInitScript(() => {
   window.hits = [];
   window.lit = [];

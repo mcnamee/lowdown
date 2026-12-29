@@ -33,6 +33,31 @@ export function isNewShape(c: Curriculum, p: Progress, id: BoxId): boolean {
 export const isShowing = (c: Curriculum, p: Progress, id: BoxId): boolean =>
   p.boxes[id]?.showing ?? (getBox(c, id).openStringBox === true || isNewShape(c, p, id));
 
+/** Whether the shape is up at the start of a go. */
+export interface ShapeChoice {
+  visible: boolean;
+  /**
+   * Set for the first ever go of an exercise, which shows the shape whatever the box's own setting.
+   * This is that setting, so showing the shape can leave it alone.
+   */
+  firstGo: { showing: boolean } | null;
+}
+
+/** For the next go of an exercise. */
+export function shapeFor(c: Curriculum, p: Progress, id: BoxId, exercise: ExerciseId): ShapeChoice {
+  const showing = isShowing(c, p, id);
+  return p.explained.includes(exercise) ? { visible: showing, firstGo: null } : { visible: true, firstGo: { showing } };
+}
+
+/** For Start again. A first go stays one, with the shape as the player left it. */
+export const shapeAgain = (c: Curriculum, p: Progress, id: BoxId, { visible, firstGo }: ShapeChoice): ShapeChoice =>
+  firstGo ? { visible, firstGo } : { visible: isShowing(c, p, id), firstGo };
+
+/** What to save for the box when the player hides or shows the shape before a go. */
+export const settingFor = ({ visible, firstGo }: ShapeChoice): boolean =>
+  // Bringing it back on a first go is for that go, so the box gets its own setting back.
+  visible && firstGo ? firstGo.showing : visible;
+
 export function nextTempo(c: Curriculum, p: Progress, id: BoxId, exerciseId: ExerciseId): number {
   const saved = p.boxes[id]?.exercises[exerciseId];
   if (saved) return saved.nextTempo;
@@ -55,6 +80,12 @@ const savedBox = (c: Curriculum, p: Progress, id: BoxId): BoxProgress =>
 export const setShowing = (c: Curriculum, p: Progress, id: BoxId, showing: boolean): Progress => ({
   ...p,
   boxes: { ...p.boxes, [id]: { ...savedBox(c, p, id), showing } },
+});
+
+/** Records that How this works has done its job for an exercise. It never opens by itself for that one again. */
+export const explain = (p: Progress, ...exercises: ExerciseId[]): Progress => ({
+  ...p,
+  explained: [...new Set([...p.explained, ...exercises])],
 });
 
 /** A Clean go that can count towards mastered. */
@@ -96,6 +127,7 @@ export function applyResult(c: Curriculum, p: Progress, go: FinishedGo): Progres
   const pattern = nextPattern(c, p, go.box);
   const practice = p.practice?.box === go.box ? p.practice : { date: go.date, box: go.box, goes: [], done: false };
   return {
+    explained: p.explained,
     goCount,
     practiceDays: p.practiceDays + (p.lastPractised === go.date ? 0 : 1),
     lastPractised: go.date,
@@ -132,7 +164,7 @@ export function undoResult(p: Progress): Progress {
   const boxes = { ...p.boxes };
   if (box) boxes[go.box] = box;
   else delete boxes[go.box];
-  return { ...rest, goCount: p.goCount - 1, boxes, last: null };
+  return { ...rest, explained: p.explained, goCount: p.goCount - 1, boxes, last: null };
 }
 
 /** Replaces the last result. It never adds a second one. */

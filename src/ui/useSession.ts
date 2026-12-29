@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BeatRequest } from '../audio/beat.ts';
 import { curriculum } from '../data/curriculum.ts';
-import type { ExerciseId } from '../data/types.ts';
+import type { BoxId, ExerciseId } from '../data/types.ts';
 import { buildGo, type Go } from '../music/go.ts';
 import { freshSeed, seededRandom } from '../music/random.ts';
-import { endPractice, nextExercise, startPractice } from '../progress/practice.ts';
-import { applyResult, changeResult, isShowing, nextPattern, nextTempo, setShowing, undoResult } from '../progress/rules.ts';
+import { chooseBox, endPractice, nextExercise, startPractice } from '../progress/practice.ts';
+import { applyResult, changeResult, explain, nextPattern, nextTempo, setShowing, settingFor, shapeAgain, shapeFor, undoResult, type ShapeChoice } from '../progress/rules.ts';
 import { summarise, type Summary } from '../progress/summary.ts';
 import { localDate, type LocalDate, type Progress, type Result } from '../progress/types.ts';
 import { beat } from './useBeat.ts';
@@ -15,9 +15,12 @@ import type { ProgressStore } from './useProgress.ts';
 const FIRST_GET_SET_SECONDS = 8;
 const GET_SET_SECONDS = 4;
 
-export interface Session {
-  stage: 'go' | 'result' | 'saved';
+export interface Session extends ShapeChoice {
+  /** "how" is How this works, before the first ever go of an exercise. */
+  stage: 'how' | 'go' | 'result' | 'saved';
   go: Go;
+  /** The date of the practice this go belongs to. */
+  day: LocalDate;
   /** Seconds Get set holds before the count-in. */
   wait: number;
   /** The neck is on screen now. */
@@ -76,16 +79,12 @@ export function useSession(store: ProgressStore) {
     [update],
   );
 
-  const play = (p: Progress, go: Go, repeat = p.practice!.goes.some((done) => done.exercise === go.exercise)) => {
-    const wait = repeat ? GET_SET_SECONDS : FIRST_GET_SET_SECONDS;
-    void beat.start(beatFor(go), wait);
-    const showing = isShowing(curriculum, p, go.box);
+  type Opening = Pick<Session, 'go' | 'day' | 'wait' | 'visible' | 'firstGo'>;
+  const show = (stage: 'how' | 'go', opening: Opening) =>
     setSession({
-      stage: 'go',
-      go,
-      wait,
-      visible: showing,
-      shown: showing,
+      ...opening,
+      stage,
+      shown: opening.visible,
       opened: false,
       fromTheTop: false,
       finishedOn: null,
@@ -93,19 +92,34 @@ export function useSession(store: ProgressStore) {
       saveFailed: false,
       summary: null,
     });
+
+  const play = (opening: Opening) => {
+    void beat.start(beatFor(opening.go), opening.wait);
+    show('go', opening);
   };
 
-  /** Plays the next go of the practice, beginning one if there is none. `prepare` runs first. */
-  const begin = (prepare: (p: Progress) => Progress = (p) => p) => {
-    const p = change((p) => startPractice(curriculum, prepare(p), localDate()));
-    play(p, newGo(p, nextExercise(curriculum, p, p.practice!)!));
+  /** Plays the next go in the practice of `day`. The first ever go of an exercise opens How this works instead. */
+  const playNext = (now: Progress, day: LocalDate) => {
+    const p = startPractice(curriculum, now, day);
+    const exercise = nextExercise(curriculum, p, p.practice!)!;
+    const go = newGo(p, exercise);
+    const shape = shapeFor(curriculum, p, go.box, exercise);
+    if (shape.firstGo) return show('how', { ...shape, go, day, wait: FIRST_GET_SET_SECONDS });
+    const repeat = p.practice!.goes.some((done) => done.exercise === exercise);
+    play({ ...shape, go, day, wait: repeat ? GET_SET_SECONDS : FIRST_GET_SET_SECONDS });
+    change((p) => startPractice(curriculum, p, day));
+  };
+
+  /** From Today, or from one box. */
+  const begin = (box?: BoxId) => {
+    const today = localDate();
+    playNext(box ? change((p) => chooseBox(curriculum, p, today, box)) : store.progress, today);
   };
 
   const nextGo = () => {
-    const p = store.progress;
-    const exercise = p.practice && nextExercise(curriculum, p, p.practice);
-    if (exercise) play(p, newGo(p, exercise));
-    else begin();
+    const { progress: p } = store;
+    // A practice that runs past midnight stays one practice.
+    playNext(p, p.practice && nextExercise(curriculum, p, p.practice) ? p.practice.date : localDate());
   };
 
   const leave = () => {
@@ -148,12 +162,26 @@ export function useSession(store: ProgressStore) {
     leave,
     answer,
 
+    /** On How this works, before a first go. Saved for the box only if the go starts. */
+    toggleOnHow: () => setSession((s) => s && { ...s, visible: !s.visible, shown: !s.visible }),
+
+    /** Ends How this works, for good, and starts the first go. */
+    ready() {
+      if (session?.stage !== 'how') return;
+      const { go, day, visible } = session;
+      play(session);
+      change((p) => {
+        const next = explain(startPractice(curriculum, p, day), go.exercise);
+        return visible ? next : setShowing(curriculum, next, go.box, false);
+      });
+    },
+
     /** On Get set. Saved for the box, and gives the player the same wait again. */
     toggleOnGetSet() {
       if (!session) return;
       const visible = !session.visible;
       void beat.start(beatFor(session.go), session.wait);
-      change((p) => setShowing(curriculum, p, session.go.box, visible));
+      change((p) => setShowing(curriculum, p, session.go.box, settingFor({ ...session, visible })));
       update({ visible, shown: visible });
     },
 
@@ -179,7 +207,14 @@ export function useSession(store: ProgressStore) {
     },
 
     startAgain() {
-      if (session) play(store.progress, newGo(store.progress, session.go.exercise, session.go.tempo), true);
+      if (!session) return;
+      const { progress: p } = store;
+      play({
+        ...session,
+        go: newGo(p, session.go.exercise, session.go.tempo),
+        wait: GET_SET_SECONDS,
+        ...shapeAgain(curriculum, p, session.go.box, session),
+      });
     },
 
     changeAnswer: () => update({ stage: 'result', answer: null }),

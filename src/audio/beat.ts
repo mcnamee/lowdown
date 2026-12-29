@@ -42,6 +42,8 @@ interface Run {
   zero: number;
   /** The next slot to book. */
   next: number;
+  /** Quiet seconds before the count-in. */
+  lead: number;
   output: GainNode;
   sources: Set<AudioBufferSourceNode>;
 }
@@ -130,6 +132,14 @@ export class Beat {
     return { phase: slot < from ? 'countIn' : 'playing', slot, from };
   }
 
+  /** How much of the quiet before the count-in has gone, from 0 to 1. 0 again once the count-in begins. */
+  waited(): number {
+    if (!this.#run) return 0;
+    const { zero, from, lead, request } = this.#run;
+    const left = zero + (from - SLOTS_PER_BAR) * secondsPerSlot(request.tempo) - this.#heardTime();
+    return left > 0 && lead > 0 ? Math.max(0, 1 - left / lead) : 0;
+  }
+
   async #begin(request: BeatRequest, from: number, lead: number): Promise<void> {
     const command = ++this.#command;
     this.#silence();
@@ -145,7 +155,7 @@ export class Beat {
     output.connect(context.destination);
     const begins = context.currentTime + SHORTEST_START + lead;
     const zero = begins - first * secondsPerSlot(request.tempo);
-    this.#run = { request, from, zero, next: first, output, sources: new Set() };
+    this.#run = { request, from, zero, next: first, lead, output, sources: new Set() };
     this.#resume = null;
     this.#clockCheck = { audio: -1, wall: performance.now() };
     this.#set({ status: 'running' });

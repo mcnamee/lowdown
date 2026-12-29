@@ -49,13 +49,16 @@ interface BigDotProps {
   shift?: [number, number];
   /** Extra room above, for a longer label. */
   room?: number;
+  /** Tucks it into the bottom right, clear of the label in a short tile. */
+  corner?: boolean;
 }
 
 /** A note that fills its tile. */
-export const BigDot = ({ label, mode, shift = [0, 0], room = 0 }: BigDotProps) => (
+export const BigDot = ({ label, mode, shift = [0, 0], room = 0, corner = false }: BigDotProps) => (
   <svg
     className="fill"
-    viewBox={`${-34 - shift[0]} ${-32 - shift[1] - room} 68 ${64 + room}`}
+    viewBox={corner ? '-33 -58 66 90' : `${-34 - shift[0]} ${-32 - shift[1] - room} 68 ${64 + room}`}
+    preserveAspectRatio={corner ? 'xMaxYMax' : undefined}
     role="img"
     aria-label={`note ${label}`}
   >

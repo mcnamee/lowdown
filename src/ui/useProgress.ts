@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { explain } from '../progress/rules.ts';
 import { noProgress, type Progress } from '../progress/types.ts';
 import { UnreadableError } from '../storage/schema.ts';
 import { loadProgress, replaceProgress, setAsideAndStartFresh, updateProgress } from '../storage/store.ts';
@@ -64,7 +65,8 @@ export function useProgress(): ProgressStore {
 
   const restore = useCallback(
     async (progress: Progress) => {
-      show(await replaceProgress(progress));
+      // Reading How this works belongs to the player, not the file, so an old backup can't bring it back.
+      show(await replaceProgress(explain(progress, ...latest.current.explained)));
       setStatus('ready');
     },
     [show],

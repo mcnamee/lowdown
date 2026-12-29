@@ -47,6 +47,8 @@ export interface FinishedGo {
 
 /** Everything the app remembers. Saved as it is, so any change here needs a new version in storage/schema.ts. */
 export interface Progress {
+  /** Exercises whose How this works has ended in I'm ready. Each one's first go showed the shape. */
+  explained: ExerciseId[];
   goCount: number;
   /** Dates with at least one result. */
   practiceDays: number;
@@ -61,6 +63,7 @@ export interface Progress {
 }
 
 export const noProgress = (): Progress => ({
+  explained: [],
   goCount: 0,
   practiceDays: 0,
   lastPractised: null,

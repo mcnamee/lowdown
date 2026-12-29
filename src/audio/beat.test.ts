@@ -104,6 +104,19 @@ describe('time', () => {
     expect(all.at(-1)! - zero).toBeGreaterThan(179);
   });
 
+  it('says how much of the wait has gone, and is empty again from the count-in', async () => {
+    expect(beat.waited()).toBe(0);
+    await begin(beat.start(request(), 8));
+    let last = 0;
+    while (beat.position()!.phase === 'waiting') {
+      expect(beat.waited()).toBeGreaterThanOrEqual(last);
+      last = beat.waited();
+      await pass(0.1);
+    }
+    expect(last).toBeGreaterThan(0.95);
+    expect(beat.waited()).toBe(0);
+  });
+
   it('books every hit before it is due', async () => {
     const late: number[] = [];
     await begin(beat.start(request()));

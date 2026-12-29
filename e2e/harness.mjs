@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { chromium } from 'playwright-core';
+import { explain } from '../src/progress/rules.ts';
+import { noProgress } from '../src/progress/types.ts';
 
 export const DIST = new URL('../dist/', import.meta.url).pathname;
 /** Screen sizes, with what the clock and home bar take from the top and bottom. */
@@ -26,6 +28,8 @@ export async function serve(folder = DIST) {
   const server = createServer(async (request, response) => {
     if (!site.up) return request.socket.destroy();
     const path = new URL(request.url, 'http://x').pathname;
+    // Chromium asks for this when a test opens a file by itself. The app never does.
+    if (path === '/favicon.ico') return response.writeHead(204).end();
     if (!path.startsWith('/lowdown/')) return response.writeHead(404).end();
     const file = normalize(path.slice('/lowdown/'.length)) || '.';
     const name = file === '.' || file === './' ? 'index.html' : file;
@@ -157,12 +161,14 @@ export async function turn(page, phone, way) {
 export const picture = async (page) =>
   Buffer.from((await page.cdp.send('Page.captureScreenshot', { format: 'png' })).data, 'base64');
 
-/** Paused and the three answers ignore taps for their first 600ms. */
+/** Paused, the three answers and How this works ignore taps for their first 600ms. */
 export const settle = (page) => page.waitForTimeout(700);
 
 export const button = (page, name) => page.getByRole('button', { name, exact: true });
 export const text = (page, words) => page.getByText(words, { exact: true });
-export const saved = (page) =>
+export const saved = async (page) => (await savedRecord(page))?.progress;
+/** The record as it is stored, version and all. */
+export const savedRecord = (page) =>
   page.evaluate(
     () =>
       new Promise((resolve, reject) => {
@@ -172,27 +178,42 @@ export const saved = (page) =>
           const get = open.result.transaction('saved').objectStore('saved').get('progress');
           get.onsuccess = () => {
             open.result.close();
-            resolve(get.result?.progress);
+            resolve(get.result);
           };
         };
       }),
   );
-/** Puts progress on the phone before the app opens. */
-export async function seed(context, url, progress) {
+/** Puts a saved record, exactly as given, on the phone before the app opens. */
+export async function seed(context, url, record) {
   const page = await context.newPage();
   await page.goto(`${url}icons/icon.svg`);
   await page.evaluate(
-    (progress) =>
+    (record) =>
       new Promise((resolve) => {
         const open = indexedDB.open('lowdown', 1);
         open.onupgradeneeded = () => open.result.createObjectStore('saved');
         open.onsuccess = () => {
           const tx = open.result.transaction('saved', 'readwrite');
-          tx.objectStore('saved').put(progress, 'progress');
+          tx.objectStore('saved').put(record, 'progress');
           tx.oncomplete = () => (open.result.close(), resolve());
         };
       }),
-    progress,
+    record,
   );
   await page.close();
+}
+
+/** The same phone, for a player who has been through How this works for all three. */
+export async function seasoned(browser, url, options) {
+  const context = await phone(browser, options);
+  await seed(context, url, { version: 2, progress: explain(noProgress(), 'anyStart', 'anyOrder', 'inASong') });
+  return context;
+}
+
+/** From How this works to the first Get set. */
+export async function throughHow(page) {
+  await settle(page);
+  await button(page, 'Show me').click();
+  await settle(page);
+  await button(page, "I'm ready").click();
 }

@@ -5,12 +5,15 @@ import type { BoxProgress, ExerciseProgress, FinishedGo, LocalDate, Practice, Pr
  * Saved data carries a version. To change the format:
  * 1. Add one to CURRENT_VERSION and update the readers below.
  * 2. Add migrations[old version], which turns that version's data into the next one's.
- * 3. Keep the old fixture in schema.test.ts and add a new one. Never edit an old migration.
+ * 3. Keep the old fixtures in storage.test.ts and add a new one. Never edit an old migration.
  */
-export const CURRENT_VERSION = 1;
+export const CURRENT_VERSION = 2;
 
 type Migration = (progress: unknown) => unknown;
-const migrations: Record<number, Migration> = {};
+const migrations: Record<number, Migration> = {
+  // How this works arrived. Nobody had seen it, whatever they had played.
+  1: (progress) => ({ ...(progress as object), explained: [] }),
+};
 
 export interface Saved {
   version: number;
@@ -145,6 +148,7 @@ function finishedGo(value: unknown): FinishedGo {
 function readProgress(value: unknown): Progress {
   const p = object(value, 'progress');
   return {
+    explained: [...new Set(list(p.explained, 'explained').map(exerciseId))],
     goCount: whole(p.goCount, 'go count'),
     practiceDays: whole(p.practiceDays, 'practice days'),
     lastPractised: orNull(p.lastPractised, date),

@@ -23,9 +23,10 @@ A static web app: TypeScript, React and Vite. No server. Progress stays on the p
 - **Curriculum is data.** To change a key name, the practice order, a tempo or a rule's number, edit `src/data/curriculum.ts` only. Tests compare it with the tables in `docs/curriculum/v1.md`, so the two can't drift apart.
 - **One clock.** Every hit is booked about a second ahead on the audio clock, at a time worked out from the start of the go. A timer only does the booking, so a late timer can't make a late beat. The screen reads the same clock on every frame, less the speaker or headphone delay the phone reports.
 - **A pause is always safe.** A call, screen lock, app switch or stuck audio clock pauses the go. Only a tap carries on.
-- **Paused and the three answers ignore taps for 600ms** (`useSettled.ts`), so a second stab at Pause presses nothing.
+- **Paused, the three answers and How this works ignore taps for 600ms** (`useSettled.ts`), so a double tap presses nothing on the next screen.
+- **The How this works demo is a short go** (`buildDemo` in `go.ts`), built by the same code as a real one and drawn with the same parts. It is silent, so it runs on the screen's clock, not the beat.
 - **The app turns itself back.** iPhone turns a web app with the phone, and the app can't stop it. `upright.ts` sees which way it went, and the styles turn everything back at full size, safe areas included. The beat keeps going.
-- **Sound starts inside the tap.** iPhone needs this. `useSession.ts` calls the beat before anything else can wait.
+- **Sound starts inside the tap.** iPhone needs this. `useSession.ts` calls the beat before anything else can wait. For a first go, that tap is I'm ready.
 - **Progress is one record in IndexedDB,** saved in one step. A result shows as saved only after the phone confirms it.
 - **Unreadable data is never thrown away.** The old record is kept to one side if the player starts anyway, and before a restore.
 - **Updates wait.** A new version downloads whole or not at all, then takes over at the next launch, before the first screen is drawn. Nothing else reloads the app.
@@ -43,6 +44,14 @@ A static web app: TypeScript, React and Vite. No server. Progress stays on the p
 
 Any change to `Progress` in `src/progress/types.ts` needs a new version. The steps are at the top of `src/storage/schema.ts`.
 
+| Version | Change |
+|---|---|
+| 1 | First release |
+| 2 | Adds `explained`: the exercises whose How this works has ended in I'm ready. Older data starts with none, so it shows once for everyone |
+
+- An old record is read as it is, and only rewritten when something is next saved.
+- Restoring a backup keeps what this phone has already explained, and adds what the file has. An old backup can't bring How this works back.
+
 ## Commands
 
 | Command | Does |
@@ -57,6 +66,8 @@ Any change to `Progress` in `src/progress/types.ts` needs a new version. The ste
 | `npm run screens -- <folder>` | Pictures of every screen |
 | `npm run icons` | Redraws the PNG icons from `icon.svg` |
 | `npm run launch-images` | Redraws the iPhone launch images from the built app |
+
+The browser tests run a few at a time. Set `WORKERS=1` to run them one by one, or add part of a name to run only those: `npm run test:browser -- "Reduce Motion"`.
 
 The browser commands use the Chromium at `CHROMIUM_PATH`, then `/opt/pw-browsers/chromium`, then the one from `npx playwright-core install chromium`.
 

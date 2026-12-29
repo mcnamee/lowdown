@@ -38,6 +38,12 @@ export function startPractice(c: Curriculum, p: Progress, date: LocalDate): Prog
   return { ...p, practice: { ...today, goes: finished ? [] : today.goes, done: false } };
 }
 
+/** What the Start button would play. */
+export function comingUp(c: Curriculum, p: Progress, date: LocalDate): { box: BoxId; exercise: ExerciseId } {
+  const started = startPractice(c, p, date);
+  return { box: started.practice!.box, exercise: nextExercise(c, started, started.practice!)! };
+}
+
 export const endPractice = (p: Progress): Progress =>
   p.practice ? { ...p, practice: { ...p.practice, done: true } } : p;
 

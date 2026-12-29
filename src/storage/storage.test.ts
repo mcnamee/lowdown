@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { curriculum as c } from '../data/curriculum.ts';
-import { applyResult } from '../progress/rules.ts';
+import { applyResult, explain } from '../progress/rules.ts';
 import { noProgress, type Progress } from '../progress/types.ts';
 import { makeBackup, readBackup } from './backup.ts';
 import { migrate, readSaved, toSaved, UnreadableError } from './schema.ts';
@@ -18,6 +18,9 @@ const VERSION_1 = `{"version":1,"progress":{"goCount":1,"practiceDays":1,"lastPr
 "bestClean":100}}}},"practice":{"date":"2026-03-01","box":"home:G","goes":[{"exercise":"anyStart","result":"clean",
 "countedClean":true}],"done":false},"last":{"go":{"box":"home:G","exercise":"anyStart","tempo":100,"shapeShown":false,
 "result":"clean","date":"2026-03-01"},"before":{"practiceDays":0,"lastPractised":null,"practice":null,"box":null}}}}`;
+
+/** The same, from version 2, after How this works for Any start. Never edit it either. */
+const VERSION_2 = VERSION_1.replace('{"version":1,"progress":{', '{"version":2,"progress":{"explained":["anyStart"],');
 
 async function raw(key: string | null, put?: unknown): Promise<unknown> {
   const db = await new Promise<IDBDatabase>((resolve) => {
@@ -43,6 +46,13 @@ describe('versions', () => {
   it('reads version 1 data', () => {
     expect(readSaved(JSON.parse(VERSION_1))).toEqual(clean('2026-03-01')(noProgress()));
   });
+  it('reads version 1 data with every result unchanged, and How this works still to come', () => {
+    const old = JSON.parse(VERSION_1).progress;
+    expect(readSaved(JSON.parse(VERSION_1))).toEqual({ ...old, explained: [] });
+  });
+  it('reads version 2 data', () => {
+    expect(readSaved(JSON.parse(VERSION_2))).toEqual(explain(clean('2026-03-01')(noProgress()), 'anyStart'));
+  });
   it('runs each migration in order, from any old version', () => {
     const steps = {
       1: (p: unknown) => [...(p as string[]), 'one to two'],
@@ -61,6 +71,14 @@ describe('versions', () => {
 });
 
 describe('the store', () => {
+  it('moves a version 1 record on without touching it until something is saved', async () => {
+    const old = JSON.parse(VERSION_1);
+    await raw('progress', old);
+    expect(await loadProgress()).toEqual({ ...old.progress, explained: [] });
+    expect(await raw('progress')).toEqual(old);
+    await updateProgress((p) => explain(p, 'anyStart'));
+    expect(await raw('progress')).toEqual({ version: 2, progress: { ...old.progress, explained: ['anyStart'] } });
+  });
   it('starts empty and keeps every update', async () => {
     expect(await loadProgress()).toEqual(noProgress());
     await Promise.all([updateProgress(clean('2026-03-01')), updateProgress(clean('2026-03-02'))]);
@@ -104,6 +122,12 @@ describe('backups', () => {
     expect(backup).toEqual({ savedAt: now, progress: some });
   });
 
+  it('from version 1 come back with every result unchanged', () => {
+    const old = JSON.parse(VERSION_1);
+    const text = JSON.stringify({ app: 'lowdown', savedAt: now.toISOString(), ...old });
+    expect(readBackup(c, text)).toEqual({ savedAt: now, progress: { ...old.progress, explained: [] } });
+  });
+
   const good = () => JSON.parse(JSON.stringify({ app: 'lowdown', savedAt: now.toISOString(), ...toSaved(some) }));
   type Loose = Record<string, any>;
   const change = (edit: (file: Loose) => void) => {
@@ -128,6 +152,8 @@ describe('backups', () => {
     ['a date that does not exist', change((f) => (f.progress.boxes['home:G'].exercises.anyStart.cleanDays[0] = '2026-02-31'))],
     ['one date counted twice', change((f) => (f.progress.boxes['home:G'].exercises.anyStart.cleanDays = ['2026-03-01', '2026-03-01']))],
     ['an unknown exercise', change((f) => (f.progress.boxes['home:G'].exercises.solo = {}))],
+    ['no list of what was explained', change((f) => delete f.progress.explained)],
+    ['an unknown exercise explained', change((f) => (f.progress.explained = ['solo']))],
     ['an unknown result', change((f) => (f.progress.last.go.result = 'amazing'))],
   ])('refuses %s', (_, text) => {
     expect(() => readBackup(c, text)).toThrow(UnreadableError);
