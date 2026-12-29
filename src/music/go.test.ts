@@ -118,13 +118,35 @@ describe('in a song', () => {
         const pitch = positions(c, box).map((p) => p.pitch);
         expect(go.cues.map((q) => q.chord)).toEqual([...chords, ...chords, ...chords, ...chords]);
         expect(go.notes).toHaveLength(128);
-        go.cues.forEach((cue, i) => {
-          const next = go.cues[i + 1] ?? go.cues[0]!;
+        go.cues.slice(0, -1).forEach((cue, i) => {
+          const next = go.cues[i + 1]!;
           const step = Math.abs(pitch[cue.walk![1]]! - pitch[next.place]!);
           expect(step === 1 || step === 2).toBe(true);
         });
       }
   });
+});
+
+describe('the last bar of in a song', () => {
+  it('is the root on all eight eighths, with no walk, in every box and pattern', () => {
+    for (const box of ids)
+      for (const { id } of c.patterns) {
+        const go = buildGo(c, { box, exercise: 'inASong', tempo: 100, pattern: id }, seededRandom(1));
+        const last = go.cues[15]!;
+        expect(last.walk).toBeUndefined();
+        expect(go.cues.slice(0, 15).every((cue) => cue.walk?.length === 2)).toBe(true);
+        expect(go.notes.filter((n) => n.slot >= 120)).toEqual(
+          Array.from({ length: 8 }, (_, i) => ({ slot: 120 + i, length: 1, place: last.place })),
+        );
+        expect(momentAt(go, 127).next).toBeNull();
+      }
+  });
+});
+
+it('comes back in on a start note after a pause, or at the bar in the other exercises', () => {
+  const every = (exercise: 'anyStart' | 'anyOrder' | 'inASong') =>
+    buildGo(c, { box: 'home:G', exercise, tempo: 100 }, seededRandom(1)).restartEvery;
+  expect([every('anyStart'), every('anyOrder'), every('inASong')]).toEqual([16, 8, 8]);
 });
 
 it('every shape, key and exercise can be built: 108 combinations', () => {

@@ -20,7 +20,7 @@ export interface Cue {
   place: number;
   /** The chord number, in a song only. */
   chord?: string;
-  /** Places of the two walk notes that end the bar, in a song only. */
+  /** Places of the two walk notes that end the bar, in a song only. The last bar has none. */
   walk?: readonly [number, number];
 }
 
@@ -34,6 +34,8 @@ export interface Go {
   cues: readonly Cue[];
   notes: readonly PlayedNote[];
   drums: DrumBar;
+  /** After a pause, the go comes back in at the start of the current stretch of this many slots. */
+  restartEvery: number;
 }
 
 /** From the start note: up to the top, down to the bottom, back to the start. */
@@ -136,20 +138,18 @@ function inASong(c: Curriculum, shape: Shape, slots: number, id: PatternId): Pic
   const pattern = c.patterns.find((p) => p.id === id);
   const walks = pattern?.walks[shape.id];
   if (!pattern || !walks) throw new Error(`No pattern ${id} for ${shape.name}`);
-  const cues = Array.from({ length: slots / SLOTS_PER_BAR }, (_, bar) => {
+  const bars = slots / SLOTS_PER_BAR;
+  const cues = Array.from({ length: bars }, (_, bar): Cue => {
     const chord = pattern.chords[bar % pattern.chords.length]!;
     const [first, second] = walks[bar % walks.length]!;
-    return {
-      slot: bar * SLOTS_PER_BAR,
-      place: placeOf(shape, shape.chordRoots[chord] ?? chord),
-      chord,
-      walk: [placeOf(shape, first), placeOf(shape, second)] as const,
-    };
+    const cue = { slot: bar * SLOTS_PER_BAR, place: placeOf(shape, shape.chordRoots[chord] ?? chord), chord };
+    // No chord follows the last bar, so there is nothing to walk to.
+    return bar === bars - 1 ? cue : { ...cue, walk: [placeOf(shape, first), placeOf(shape, second)] };
   });
   return {
     cues,
     notes: cues.flatMap(({ slot, place, walk }) =>
-      [place, place, place, place, place, place, ...walk].map((p, i) => ({ slot: slot + i, length: 1, place: p })),
+      [...Array<number>(6).fill(place), ...(walk ?? [place, place])].map((p, i) => ({ slot: slot + i, length: 1, place: p })),
     ),
   };
 }
@@ -166,10 +166,11 @@ export interface GoRequest {
 export function buildGo(c: Curriculum, { box, exercise, tempo, pattern }: GoRequest, random: Random): Go {
   const shape = getShape(c, box);
   const slots = c.barsPerGo * SLOTS_PER_BAR;
-  const base = { box, exercise, tempo, slots, drums: getExercise(c, exercise).drums };
+  const base = { box, exercise, tempo, slots, drums: getExercise(c, exercise).drums, restartEvery: SLOTS_PER_BAR };
   switch (exercise) {
     case 'anyStart':
-      return { ...base, ...anyStart(shape, slots, random) };
+      // Each run is two bars, and should always come in on its start note.
+      return { ...base, restartEvery: 2 * SLOTS_PER_BAR, ...anyStart(shape, slots, random) };
     case 'anyOrder':
       return { ...base, ...anyOrder(c, shape, slots, tempo, random) };
     case 'inASong': {

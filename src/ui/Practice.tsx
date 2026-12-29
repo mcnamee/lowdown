@@ -6,7 +6,9 @@ import { boxName, getExercise, getShape, whereTheOneSits } from '../music/neck.t
 import { PauseSign, PlaySign } from './art.tsx';
 import { BigDot, Chord, Dot, Neck } from './Neck.tsx';
 import { beat, useBeatPosition, useBeatState } from './useBeat.ts';
+import { keep } from './parts.tsx';
 import type { Session, SessionControls } from './useSession.ts';
+import { useSettled } from './useSettled.ts';
 
 /** One go, from Get set to the last beat. The beat decides which of the three screens shows. */
 export function Practice({ session, controls }: { session: Session; controls: SessionControls }) {
@@ -23,7 +25,7 @@ const labelOf = (go: Go, place: number) => getShape(curriculum, go.box).notes[pl
 
 const Bar = ({ go, shown }: { go: Go; shown: boolean }) => (
   <header className="bar">
-    <span>{boxName(curriculum, go.box)}</span>
+    <span>{keep(boxName(curriculum, go.box))}</span>
     <span>
       <i className="pill">{shown ? 'Showing' : 'Hidden'}</i>
       {go.tempo} BPM
@@ -41,6 +43,7 @@ const PauseButton = memo(() => (
 function GetSet({ session, controls, at }: { session: Session; controls: SessionControls; at: BeatPosition }) {
   const { go, visible, shown } = session;
   const count = at.phase === 'countIn' ? Math.floor((at.slot + SLOTS_PER_BAR) / 2) : -1;
+  const { name, instruction } = getExercise(curriculum, go.exercise);
   const chords = curriculum.patterns.find((p) => p.id === go.pattern)?.chords;
   return (
     <main className="screen dark">
@@ -48,7 +51,7 @@ function GetSet({ session, controls, at }: { session: Session; controls: Session
       <section className="tile purple get-set">
         <div>
           <p className="label">Get set</p>
-          <h1 className="d">{getExercise(curriculum, go.exercise).name}</h1>
+          <h1 className="d">{name}</h1>
         </div>
         {go.exercise === 'anyStart' && (
           <div className="first">
@@ -65,6 +68,7 @@ function GetSet({ session, controls, at }: { session: Session; controls: Session
             ))}
           </div>
         )}
+        <p className="p instruction">{instruction}</p>
         <p className="p where">{whereTheOneSits(curriculum, go.box)}.</p>
       </section>
       <Neck box={go.box} show={visible ? 'all' : 'one'} />
@@ -190,7 +194,6 @@ const NoteTiles = memo(function NoteTiles({ go, now, next, hidden }: Tiles) {
 });
 
 function SongTiles({ go, now, next, hidden, step }: Tiles & { step: number }) {
-  const [first, second] = now.walk!;
   return (
     <section className={`now song ${hidden ? 'hid' : ''}`}>
       <div className="sq-now">
@@ -198,13 +201,17 @@ function SongTiles({ go, now, next, hidden, step }: Tiles & { step: number }) {
         <Chord number={now.chord!} />
       </div>
       <div className="ink walk">
-        <span className="lab">Walk</span>
-        <svg className="fill" viewBox={hidden ? '-31 -31 124 62' : '-31 -31 62 124'} aria-hidden="true">
-          <Dot label={labelOf(go, first)} mode={step === 6 ? 'now' : 'wait'} />
-          <g transform={hidden ? 'translate(62 0)' : 'translate(0 62)'}>
-            <Dot label={labelOf(go, second)} mode={step === 7 ? 'now' : 'wait'} />
-          </g>
-        </svg>
+        <span className="lab">
+          {now.walk ? 'Walk' : hidden ? 'No walk' : <>No<br />walk</>}
+        </span>
+        {now.walk && (
+          <svg className="fill" viewBox={hidden ? '-31 -31 124 62' : '-31 -31 62 124'} aria-hidden="true">
+            <Dot label={labelOf(go, now.walk[0])} mode={step === 6 ? 'now' : 'wait'} />
+            <g transform={hidden ? 'translate(62 0)' : 'translate(0 62)'}>
+              <Dot label={labelOf(go, now.walk[1])} mode={step === 7 ? 'now' : 'wait'} />
+            </g>
+          </svg>
+        )}
       </div>
       <div className="sq-next">
         <span className="lab">Next</span>
@@ -216,6 +223,7 @@ function SongTiles({ go, now, next, hidden, step }: Tiles & { step: number }) {
 
 function Paused({ session, controls, state }: { session: Session; controls: SessionControls; state: BeatState }) {
   const { go, visible, shown, opened } = session;
+  const settled = useSettled();
   const { min, max, step } = curriculum.tempo;
   const noSound = state.status === 'paused' && state.by === 'noSound';
   const [shape, effect] = !visible
@@ -224,7 +232,7 @@ function Paused({ session, controls, state }: { session: Session; controls: Sess
       ? ['Hide it again', "This go won't count towards mastered"]
       : ['Hide the shape', 'Counts from the next go'];
   return (
-    <main className="screen dark paused">
+    <main className="screen dark paused" onClickCapture={settled}>
       <Bar go={go} shown={shown} />
       <h1 className="d">Paused.</h1>
       {opened && <Neck box={go.box} show="all" />}

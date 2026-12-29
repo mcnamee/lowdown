@@ -1,3 +1,7 @@
+/** Stops a line breaking inside "G flat", or between "in" and the key. */
+export const keep = (words: string): string =>
+  words.replace(/ (?=flat\b)/g, '\u00a0').replace(/\bin (?=[A-G]\b)/g, 'in\u00a0');
+
 export type Tab = 'today' | 'grid';
 
 /** The two bottom buttons. They stay put when a short screen scrolls. */

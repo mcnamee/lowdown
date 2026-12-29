@@ -14,16 +14,25 @@ export function useBeatPosition(): BeatPosition | null {
   useEffect(() => {
     let frame = 0;
     let shown = beat.position();
-    const look = () => {
+    const changed = () => {
       const now = beat.position();
-      if (now?.slot !== shown?.slot || now?.phase !== shown?.phase || now?.from !== shown?.from) {
-        shown = now;
-        flushSync(() => setPosition(now));
-      }
+      if (now?.slot === shown?.slot && now?.phase === shown?.phase && now?.from === shown?.from) return false;
+      shown = now;
+      return true;
+    };
+    const look = () => {
+      if (changed()) flushSync(() => setPosition(shown));
       frame = requestAnimationFrame(look);
     };
     frame = requestAnimationFrame(look);
-    return () => cancelAnimationFrame(frame);
+    // Starting, pausing and carrying on move it too. Waiting for the next frame would flash the old place.
+    const stop = beat.subscribe(() => {
+      if (changed()) setPosition(shown);
+    });
+    return () => {
+      stop();
+      cancelAnimationFrame(frame);
+    };
   }, []);
   return position;
 }

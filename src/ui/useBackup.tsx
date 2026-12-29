@@ -68,7 +68,7 @@ export function useBackup(store: ProgressStore): {
       {backup ? (
         <div ref={shown} className="tile sand ask" role="alertdialog" aria-label="Restore a backup">
           <p className="p">Replace what's on this phone with the backup from {dateText.format(backup.savedAt)}?</p>
-          <div className="pair">
+          <div className="pair wide-second">
             <button className="btn2 solid" onClick={() => void replace()}>
               Replace
             </button>

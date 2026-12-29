@@ -7,7 +7,7 @@ import { boxStatus, cleanDays, isMastered, isPassed, passedCount } from '../prog
 import type { Progress } from '../progress/types.ts';
 import { BackSign, Peg, Ring, Tick } from './art.tsx';
 import { Neck } from './Neck.tsx';
-import { Days, Nav, type Tab } from './parts.tsx';
+import { Days, keep, Nav, type Tab } from './parts.tsx';
 import { useBackup } from './useBackup.tsx';
 import type { ProgressStore } from './useProgress.ts';
 
@@ -51,7 +51,7 @@ export function Grid({ store, onOpen, onTab }: { store: ProgressStore; onOpen(bo
     <main className="screen light grid">
       <header className="heading">
         <h1 className={`d h1 ${mastered === total ? 'long' : ''}`}>{mastered === total ? 'The whole neck. All yours.' : 'Fill the neck'}</h1>
-        <p className="p">{status === 'unreadable' ? "Your results didn't load." : summary}</p>
+        <p className="p">{status === 'unreadable' ? "Your results didn't load." : keep(summary)}</p>
       </header>
       {necks.map((keys, i) => (
         <section key={i} className={`progress-neck ${i === 0 ? 'nut' : ''}`}>
@@ -119,7 +119,7 @@ export function OneBox({ store, box, onBack, onPractise }: OneBoxProps) {
   if (looking)
     return (
       <main className="screen light look">
-        <h1 className="d h1">{name}</h1>
+        <h1 className="d h1">{keep(name)}</h1>
         <p className="p">{where}</p>
         <Neck box={box} show="all" />
         <button className="btn green" onClick={() => setLooking(false)}>
@@ -135,7 +135,7 @@ export function OneBox({ store, box, onBack, onPractise }: OneBoxProps) {
         Grid
       </button>
       <header className="heading">
-        <h1 className="d h1">{name}</h1>
+        <h1 className="d h1">{keep(name)}</h1>
         <p className="p">{where}</p>
       </header>
       {curriculum.exercises.map(({ id }) => {

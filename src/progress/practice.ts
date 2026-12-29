@@ -12,7 +12,8 @@ export function pickBox(c: Curriculum, p: Progress, date: LocalDate): BoxId {
 
   const mastered = longestAgo(boxesWith(c, p, 'mastered'));
   const practiceDay = p.lastPractised === date ? p.practiceDays : p.practiceDays + 1;
-  if (mastered && practiceDay % c.returnVisitEvery === 0) return mastered;
+  const justPlayed = mastered !== undefined && p.boxes[mastered]?.lastGo === p.goCount;
+  if (mastered && !justPlayed && practiceDay % c.returnVisitEvery === 0) return mastered;
 
   const workingOn = boxesWith(c, p, 'workingOn');
   const next = boxesWith(c, p, 'notStarted')[0];

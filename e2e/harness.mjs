@@ -1,12 +1,15 @@
 // Shared set-up for the browser tests: a static server at /lowdown/, like GitHub Pages, and an iPhone-sized page.
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { chromium } from 'playwright-core';
 
 export const DIST = new URL('../dist/', import.meta.url).pathname;
-export const IPHONE = { width: 390, height: 844 };
-export const SMALL_IPHONE = { width: 375, height: 667 };
+/** Screen sizes, with what the clock and home bar take from the top and bottom. */
+export const IPHONE = { width: 390, height: 844, clock: 47, homeBar: 34 };
+export const MINI_IPHONE = { width: 375, height: 812, clock: 50, homeBar: 34 };
+export const SMALL_IPHONE = { width: 375, height: 667, clock: 20, homeBar: 0 };
 const TYPES = {
   '.html': 'text/html',
   '.js': 'text/javascript',
@@ -39,9 +42,13 @@ export async function serve(folder = DIST) {
   return site;
 }
 
+/** Uses CHROMIUM_PATH, then this workspace's Chromium, then the one Playwright installed. */
+const LOCAL = '/opt/pw-browsers/chromium';
+const executablePath = process.env.CHROMIUM_PATH ?? (existsSync(LOCAL) ? LOCAL : undefined);
+
 export const launch = () =>
   chromium.launch({
-    executablePath: process.env.CHROMIUM_PATH ?? '/opt/pw-browsers/chromium',
+    ...(executablePath && { executablePath }),
     args: ['--autoplay-policy=user-gesture-required'],
   });
 
@@ -83,9 +90,75 @@ export async function phone(browser, { installed = true, speed = 1, viewport = I
     page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
   });
   context.errors = errors;
+  // Chromium has no notch, so tell each page how much of the screen the clock and home bar take.
+  const { clock = 0, homeBar = 0 } = viewport;
+  const newPage = context.newPage.bind(context);
+  context.newPage = async () => {
+    const page = await newPage();
+    page.cdp = await context.newCDPSession(page);
+    await safeAreas(page, { top: clock, bottom: homeBar });
+    return page;
+  };
   context.setDefaultTimeout(15_000);
   return context;
 }
+
+/**
+ * How many pixels clearly differ between two PNGs. The smoothing on a curved edge varies a little
+ * from one drawing to the next, so near misses don't count.
+ */
+export const pixelsApart = (page, one, two) =>
+  page.evaluate(
+    async (sources) => {
+      const [a, b] = await Promise.all(
+        sources.map(async (source) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${source}`;
+          await image.decode();
+          const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');
+          canvas.drawImage(image, 0, 0);
+          return canvas.getImageData(0, 0, image.width, image.height).data;
+        }),
+      );
+      if (a.length !== b.length) return Infinity;
+      let apart = 0;
+      for (let i = 0; i < a.length; i += 4) {
+        if (Math.max(...[0, 1, 2].map((c) => Math.abs(a[i + c] - b[i + c]))) > 64) apart++;
+      }
+      return apart;
+    },
+    [one.toString('base64'), two.toString('base64')],
+  );
+
+const safeAreas = (page, { top = 0, right = 0, bottom = 0, left = 0 }) =>
+  page.cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top, right, bottom, left } });
+
+/** Turns the phone on its side, as iOS does it: the page turns too, and the insets move to the ends. */
+export async function turn(page, phone, way) {
+  const { width, height, clock, homeBar } = phone;
+  const upright = way === 'upright';
+  await page.cdp.send('Emulation.setDeviceMetricsOverride', {
+    width: upright ? width : height,
+    height: upright ? height : width,
+    deviceScaleFactor: 2,
+    mobile: true,
+    screenOrientation: {
+      upright: { type: 'portraitPrimary', angle: 0 },
+      left: { type: 'landscapePrimary', angle: 90 },
+      right: { type: 'landscapeSecondary', angle: 270 },
+    }[way],
+  });
+  const ends = homeBar ? clock : 0;
+  await safeAreas(page, upright ? { top: clock, bottom: homeBar } : { left: ends, right: ends, bottom: homeBar ? 21 : 0 });
+  await page.waitForTimeout(150);
+}
+
+/** What the glass shows. Playwright's own picture would stand the phone back up first. */
+export const picture = async (page) =>
+  Buffer.from((await page.cdp.send('Page.captureScreenshot', { format: 'png' })).data, 'base64');
+
+/** Paused and the three answers ignore taps for their first 600ms. */
+export const settle = (page) => page.waitForTimeout(700);
 
 export const button = (page, name) => page.getByRole('button', { name, exact: true });
 export const text = (page, words) => page.getByText(words, { exact: true });

@@ -11,12 +11,15 @@ import { localDate, type LocalDate, type Progress, type Result } from '../progre
 import { beat } from './useBeat.ts';
 import type { ProgressStore } from './useProgress.ts';
 
-const GET_SET_SECONDS = 4;
+/** The first go of each exercise in a practice needs time to read what to play. */
 const FIRST_GET_SET_SECONDS = 8;
+const GET_SET_SECONDS = 4;
 
 export interface Session {
   stage: 'go' | 'result' | 'saved';
   go: Go;
+  /** Seconds Get set holds before the count-in. */
+  wait: number;
   /** The neck is on screen now. */
   visible: boolean;
   /** The shape has been on screen at some point in this go, so it can't count. */
@@ -47,7 +50,12 @@ function newGo(p: Progress, exercise: ExerciseId, tempo?: number): Go {
   );
 }
 
-const beatFor = ({ tempo, slots, drums }: Go): BeatRequest => ({ tempo, slots, drums });
+const beatFor = ({ tempo, slots, drums, restartEvery }: Go): BeatRequest => ({
+  tempo,
+  slots,
+  drums,
+  restartEvery,
+});
 
 export type SessionControls = ReturnType<typeof useSession>;
 
@@ -68,13 +76,14 @@ export function useSession(store: ProgressStore) {
     [update],
   );
 
-  const play = (p: Progress, go: Go) => {
-    const firstToday = p.lastPractised !== localDate();
-    void beat.start(beatFor(go), firstToday ? FIRST_GET_SET_SECONDS : GET_SET_SECONDS);
+  const play = (p: Progress, go: Go, repeat = p.practice!.goes.some((done) => done.exercise === go.exercise)) => {
+    const wait = repeat ? GET_SET_SECONDS : FIRST_GET_SET_SECONDS;
+    void beat.start(beatFor(go), wait);
     const showing = isShowing(curriculum, p, go.box);
     setSession({
       stage: 'go',
       go,
+      wait,
       visible: showing,
       shown: showing,
       opened: false,
@@ -139,11 +148,11 @@ export function useSession(store: ProgressStore) {
     leave,
     answer,
 
-    /** On Get set. Saved for the box, and gives the player the full wait again. */
+    /** On Get set. Saved for the box, and gives the player the same wait again. */
     toggleOnGetSet() {
       if (!session) return;
       const visible = !session.visible;
-      void beat.start(beatFor(session.go), GET_SET_SECONDS);
+      void beat.start(beatFor(session.go), session.wait);
       change((p) => setShowing(curriculum, p, session.go.box, visible));
       update({ visible, shown: visible });
     },
@@ -170,7 +179,7 @@ export function useSession(store: ProgressStore) {
     },
 
     startAgain() {
-      if (session) play(store.progress, newGo(store.progress, session.go.exercise, session.go.tempo));
+      if (session) play(store.progress, newGo(store.progress, session.go.exercise, session.go.tempo), true);
     },
 
     changeAnswer: () => update({ stage: 'result', answer: null }),

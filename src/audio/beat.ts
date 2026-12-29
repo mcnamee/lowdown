@@ -15,6 +15,8 @@ export interface BeatRequest {
   /** Length in eighths, without the count-in. */
   slots: number;
   drums: DrumBar;
+  /** Carry on goes back to the start of the current stretch of this many eighths. */
+  restartEvery: number;
 }
 
 export type BeatState =
@@ -91,13 +93,13 @@ export class Beat {
     if (this.#state.status !== 'running' || !this.#run || !position) return;
     this.#command++;
     const { request, from } = this.#run;
-    const bar = Math.floor(position.slot / SLOTS_PER_BAR) * SLOTS_PER_BAR;
-    this.#resume = { request, position, from: position.phase === 'playing' ? bar : from };
+    const start = Math.floor(position.slot / request.restartEvery) * request.restartEvery;
+    this.#resume = { request, position, from: position.phase === 'playing' ? start : from };
     this.#silence();
     this.#set({ status: 'paused', by });
   }
 
-  /** One bar of count-in, then the bar that was paused, from its start. Call from a tap. */
+  /** One bar of count-in, then the bar or run that was paused, from its start. Call from a tap. */
   async carryOn(): Promise<void> {
     if (this.#state.status !== 'paused' || !this.#resume) return;
     await this.#begin(this.#resume.request, this.#resume.from, 0);

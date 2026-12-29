@@ -16,7 +16,8 @@
     "test:browser": "node e2e/smoke.mjs",
     "test:beat": "node e2e/three-minutes.mjs",
     "screens": "node e2e/screens.mjs",
-    "icons": "node scripts/icons.mjs"
+    "icons": "node scripts/icons.mjs",
+    "launch-images": "node scripts/launch-images.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

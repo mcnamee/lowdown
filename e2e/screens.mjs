@@ -1,11 +1,11 @@
 // Takes 2x pictures of every screen for review: node e2e/screens.mjs <folder>
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { curriculum as c } from '../src/data/curriculum.ts';
 import { chooseBox, endPractice } from '../src/progress/practice.ts';
 import { applyResult } from '../src/progress/rules.ts';
 import { addDays, localDate, noProgress } from '../src/progress/types.ts';
-import { button, IPHONE, launch, phone, seed, serve, SMALL_IPHONE } from './harness.mjs';
+import { button, IPHONE, launch, MINI_IPHONE, phone, picture, seed, serve, settle, SMALL_IPHONE, turn } from './harness.mjs';
 
 const folder = process.argv[2] ?? 'screens';
 mkdirSync(folder, { recursive: true });
@@ -33,20 +33,20 @@ const almost = all(fresh, day('home:G', ago(4)), day('home:G', ago(1), ['anyStar
 
 const browser = await launch();
 const site = await serve();
-const sizes = [['', IPHONE], ['small-', SMALL_IPHONE]];
+const sizes = [['', IPHONE], ['mini-', MINI_IPHONE], ['small-', SMALL_IPHONE]];
 const only = process.argv[3];
 
 async function shoot(name, progress, steps, options = {}) {
   if (only && !name.includes(only)) return;
-  for (const [prefix, viewport] of sizes) {
+  const take = async ([prefix, viewport]) => {
     const context = await phone(browser, { viewport, ...options });
     if (progress) await seed(context, site.url, progress.version ? progress : save(progress));
     const page = await context.newPage();
     if (options.clock) await page.clock.setFixedTime(options.clock);
     await page.goto(site.url);
-    await steps?.(page);
+    await steps?.(page, viewport);
     await page.waitForTimeout(options.settle ?? 450);
-    await page.screenshot({ path: join(folder, `${prefix}${name}.png`) });
+    writeFileSync(join(folder, `${prefix}${name}.png`), await picture(page));
     const over = await page.evaluate(() => {
       const s = document.querySelector('.screen');
       return [s.scrollHeight - s.clientHeight, s.scrollWidth - s.clientWidth];
@@ -54,7 +54,8 @@ async function shoot(name, progress, steps, options = {}) {
     if (over[0] > 1 || over[1] > 1) console.log(`${prefix}${name} is ${over[0]}px too tall, ${over[1]}px too wide`);
     if (context.errors.length) console.log(prefix, name, context.errors);
     await context.close();
-  }
+  };
+  await Promise.all(sizes.map(take));
 }
 
 const start = (page) => button(page, 'Start').click();
@@ -81,6 +82,7 @@ const quick = { speed: 60 };
 const finish = async (page, result) => {
   await start(page);
   await page.getByRole('heading', { name: 'How was that?' }).waitFor({ timeout: 60_000 });
+  await settle(page);
   if (result) await page.locator('.rate').nth(['clean', 'nearly', 'notYet'].indexOf(result)).click();
 };
 /** Has today's practice up to the given exercise, at a tempo. */
@@ -122,10 +124,13 @@ await shoot('06-any-order-hidden', all(fresh, upTo('home:G', 'anyOrder', 90)), p
 await shoot('07-in-a-song-showing', all(fresh, upTo('home:G', 'inASong', 80, { showing: true })), playTo(10), live);
 await shoot('08-in-a-song-hidden', all(fresh, upTo('home:G', 'inASong', 80)), playTo(14), live);
 await shoot('08-in-a-song-last-bar', all(fresh, upTo('home:G', 'inASong', 140)), playTo(122), live);
+await shoot('08-in-a-song-last-bar-showing', all(fresh, upTo('home:G', 'inASong', 140, { showing: true })), playTo(122), live);
 await shoot('09-paused', all(fresh, upTo('home:G', 'anyOrder', 90)), async (p) => { await playTo(4)(p); await button(p, 'Pause').click(); });
-await shoot('09-paused-shape-opened', all(fresh, upTo('home:G', 'anyOrder', 90)), async (p) => { await playTo(4)(p); await button(p, 'Pause').click(); await p.locator('.show-shape').click(); });
+await shoot('09-paused-shape-opened', all(fresh, upTo('home:G', 'anyOrder', 90)), async (p) => { await playTo(4)(p); await button(p, 'Pause').click(); await settle(p); await p.locator('.show-shape').click(); });
+await shoot('09-on-its-side-left', all(fresh, upTo('home:G', 'anyOrder', 90)), async (p, size) => { await playTo(4)(p); await turn(p, size, 'left'); }, live);
+await shoot('09-on-its-side-right-paused', all(fresh, upTo('home:G', 'anyOrder', 90)), async (p, size) => { await playTo(4)(p); await button(p, 'Pause').click(); await turn(p, size, 'right'); });
 await shoot('09-paused-shape-was-showing', all(fresh, at('home:E')), async (p) => { await start(p); await button(p, 'Pause').click(); });
-await shoot('09-carry-on-count-in', all(fresh, upTo('home:G', 'anyOrder', 90)), async (p) => { await playTo(18)(p); await button(p, 'Pause').click(); await button(p, 'Carry on').click(); await p.locator('.cells .on', { hasText: '3' }).waitFor(); }, live);
+await shoot('09-carry-on-count-in', all(fresh, upTo('home:G', 'anyOrder', 90)), async (p) => { await playTo(18)(p); await button(p, 'Pause').click(); await settle(p); await button(p, 'Carry on').click(); await p.locator('.cells .on', { hasText: '3' }).waitFor(); }, live);
 await shoot('09-paused-no-sound', null, async (p) => {
   await p.evaluate(() => { AudioContext.prototype.resume = () => new Promise(() => {}); Object.defineProperty(AudioContext.prototype, 'state', { get: () => 'suspended' }); });
   await start(p);
@@ -146,6 +151,9 @@ await shoot('11-saved-now-hide-it', all(fresh, at('basement:A')), (p) => finish(
 await shoot('11-saved-nearly', null, (p) => finish(p, 'nearly'), quick);
 await shoot('11-saved-not-yet', null, (p) => finish(p, 'notYet'), quick);
 await shoot('11-saved-not-yet-at-50', all(fresh, upTo('home:G', 'anyStart', 50)), (p) => finish(p, 'notYet'), quick);
+await shoot('11-saved-nearly-twice-at-50', all(fresh, upTo('home:G', 'anyStart', 50), (p) => ({ ...p, boxes: { ...p.boxes, 'home:G': { ...p.boxes['home:G'], exercises: { anyStart: { nextTempo: 50, nearlies: 1, cleanDays: [], bestClean: null } } } } })), (p) => finish(p, 'nearly'), quick);
+await shoot('11-saved-not-yet-at-50-showing', all(fresh, upTo('home:G', 'anyStart', 50, { showing: true })), (p) => finish(p, 'notYet'), quick);
+await shoot('11-saved-mastered-next-door-g-flat', all(fresh, day('nextDoor:Gb', ago(4)), day('nextDoor:Gb', ago(1), ['anyStart', 'anyOrder']), at('nextDoor:Gb'), go('nextDoor:Gb', 'anyStart', { date: today }), go('nextDoor:Gb', 'anyOrder', { date: today })), (p) => finish(p, 'clean'), quick);
 await shoot('11-saved-mastered', all(almost, at('home:G'), go('home:G', 'anyStart', { date: today }), go('home:G', 'anyOrder', { date: today })), (p) => finish(p, 'clean'), quick);
 await shoot('11-saved-return-visit-miss', all(months, at('home:G'), go('home:G', 'anyStart', { date: today })), (p) => finish(p, 'notYet'), quick);
 await shoot('11-saved-practice-over', all(fresh, at('home:G'), go('home:G', 'inASong', { date: today, result: 'nearly' })), (p) => finish(p, 'nearly'), quick);

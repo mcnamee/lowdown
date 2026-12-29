@@ -59,6 +59,8 @@ export interface DrumBar {
 export interface Exercise {
   id: ExerciseId;
   name: string;
+  /** What to play, in one line. Shown before the count-in. */
+  instruction: string;
   startTempo: number;
   targetTempo: number;
   /** Most goes in one practice. */
@@ -84,7 +86,7 @@ export interface Curriculum {
   practiceOrder: readonly BoxId[];
   /** Start another box when fewer than this many are being worked on. */
   boxesAtOnce: number;
-  /** Every fifth practice day goes back to a mastered box. */
+  /** Every fifth practice day goes back to a mastered box, unless it was also the last box played. */
   returnVisitEvery: number;
   /** In practice order. The last one always ends the practice. */
   exercises: readonly Exercise[];

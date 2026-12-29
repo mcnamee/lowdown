@@ -73,6 +73,20 @@ describe('choosing the box', () => {
     expect(pickBox(c, p, day(5))).not.toBe('home:G');
   });
 
+  it('skips the return visit if that box is also the last one played, and does not carry it over', () => {
+    let [p] = playDays(noProgress(), 3);
+    // Home in G is mastered on day four, by the last go played.
+    p = withMastered(p, 'home:G');
+    p = { ...p, practiceDays: 4, lastPractised: day(3) };
+    expect(p.boxes['home:G']!.lastGo).toBe(p.goCount);
+    const fifth = pickBox(c, p, day(4));
+    expect(fifth).toBe('basement:A');
+    p = go(p, fifth, day(4));
+    const [, picked] = playDays({ ...p, lastPractised: null }, 5);
+    // Days six to ten: nothing until the next one is due.
+    expect(picked.map((box) => box === 'home:G')).toEqual([false, false, false, false, true]);
+  });
+
   it('counts a box the player picked as one of the three', () => {
     let p = go(noProgress(), 'nextDoor:Gb', DAY);
     p = go(p, 'home:G', day(1));

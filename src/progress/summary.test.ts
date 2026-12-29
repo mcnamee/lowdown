@@ -20,7 +20,7 @@ describe('result saved', () => {
         label: 'Any order, Home in G',
         title: '1 of 2 days',
         days: 1,
-        lines: ["One more clean go at 90 BPM, on another day, and it's yours."],
+        lines: ["One more clean go at 90 BPM, on another day, and it's passed."],
       },
       next: { label: 'Next', title: 'In a song', line: 'Home in G, 70 BPM.' },
       nextExercise: 'inASong',
@@ -39,7 +39,7 @@ describe('result saved', () => {
     expect(say(p, { exercise: 'inASong', tempo: 100 })).toMatchObject({
       headline: 'Home in G is yours.',
       about: { title: 'Mastered', tick: true },
-      next: { title: 'Home in A' },
+      next: { label: 'Next time', title: 'Home in A', line: 'Done for today.' },
       nextExercise: null,
     });
   });
@@ -73,8 +73,33 @@ describe('result saved', () => {
     });
     expect(say(noProgress(), { result: 'notYet', tempo: 50 })).toMatchObject({
       about: { title: 'Want to see the shape?', offerShape: true, lines: ['If your hand hurts, stop for the day.'] },
-      next: { title: '50 BPM' },
+      next: { title: '50 BPM', line: 'Same tempo.' },
     });
+  });
+  it('at 50 BPM with the shape showing, says go again, not slow down', () => {
+    const p = setShowing(c, noProgress(), 'home:G', true);
+    expect(say(p, { result: 'notYet', tempo: 50, shapeShown: true })).toMatchObject({
+      about: { title: "That's fine. Go again.", offerShape: false },
+      next: { title: '50 BPM', line: 'Same tempo.' },
+    });
+  });
+  it('a second Nearly in a row at 50 BPM offers the shape, if it is hidden', () => {
+    const n = { tempo: 50, result: 'nearly' } as const;
+    expect(say(noProgress(), n)).toMatchObject({ about: { title: 'No clean go yet', offerShape: false } });
+    expect(say(play(noProgress(), n), n)).toMatchObject({
+      about: { label: 'Any order, Home in G', title: 'Want to see the shape?', lines: [], offerShape: true },
+      next: { title: '50 BPM', line: 'Same tempo.' },
+    });
+    const showing = setShowing(c, noProgress(), 'home:G', true);
+    expect(say(play(showing, n), n)).toMatchObject({
+      about: { label: 'Best clean tempo', offerShape: false },
+      next: { title: '50 BPM', line: 'Same tempo. Go again.' },
+    });
+    // At 60 there is still somewhere slower to go.
+    const at60 = { ...n, tempo: 60 };
+    expect(say(play(noProgress(), at60), at60)).toMatchObject({ about: { offerShape: false }, next: { title: '50 BPM' } });
+    // A Clean in between starts the count again.
+    expect(say(play(play(noProgress(), n), { tempo: 50 }), n).about.offerShape).toBe(false);
   });
   it('a return visit never shows clean days', () => {
     const p = dayOf(dayOf(noProgress(), '2026-02-01'), '2026-02-02');

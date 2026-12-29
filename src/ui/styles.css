@@ -18,6 +18,10 @@
   --r-s: 14px;
   --r-m: 20px;
   --r-l: 28px;
+  --safe-top: env(safe-area-inset-top);
+  --safe-right: env(safe-area-inset-right);
+  --safe-bottom: env(safe-area-inset-bottom);
+  --safe-left: env(safe-area-inset-left);
 }
 
 * {
@@ -30,6 +34,47 @@ body {
   overflow: hidden;
   overscroll-behavior: none;
   background: var(--deep);
+}
+/* The first paint, matching the iPhone launch image. App.tsx removes it once Today is ready. */
+#splash {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  background: var(--green);
+}
+#splash .wordmark {
+  width: min(62vw, 300px);
+  height: auto;
+}
+html:has(#splash),
+html:has(#splash) body {
+  background: var(--green);
+}
+/* When the phone is on its side, the whole app is turned back. See upright.ts. */
+#root {
+  position: fixed;
+  inset: 0;
+}
+[data-turned] #root {
+  inset: 50% auto auto 50%;
+  width: 100dvh;
+  height: 100dvw;
+}
+[data-turned='left'] #root {
+  transform: translate(-50%, -50%) rotate(-90deg);
+  --safe-top: env(safe-area-inset-left);
+  --safe-right: env(safe-area-inset-top);
+  --safe-bottom: env(safe-area-inset-right);
+  --safe-left: env(safe-area-inset-bottom);
+}
+[data-turned='right'] #root {
+  transform: translate(-50%, -50%) rotate(90deg);
+  --safe-top: env(safe-area-inset-right);
+  --safe-right: env(safe-area-inset-bottom);
+  --safe-bottom: env(safe-area-inset-left);
+  --safe-left: env(safe-area-inset-top);
 }
 body {
   font: 450 18px/1.35 var(--text);
@@ -70,7 +115,7 @@ dd {
 
 /* The screen. Its size queries look at the space inside the safe areas. */
 .screen {
-  position: fixed;
+  position: absolute;
   inset: 0;
   margin: 0 auto;
   max-width: 480px;
@@ -78,8 +123,8 @@ dd {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 0
-    max(16px, env(safe-area-inset-left));
+  padding: max(10px, var(--safe-top)) max(16px, var(--safe-right)) 0
+    max(16px, var(--safe-left));
   overflow: hidden auto;
 }
 .screen > * {
@@ -88,7 +133,7 @@ dd {
 .screen::after {
   content: '';
   flex: none;
-  height: max(8px, env(safe-area-inset-bottom));
+  height: max(8px, var(--safe-bottom));
   margin-top: -12px;
 }
 .light {
@@ -108,7 +153,16 @@ dd {
 .dark::after {
   margin-top: -10px;
 }
-/* Fills the sides if the phone is turned. */
+/* The shortest phones, either way round: keeps the numbers at full size. */
+@media (max-height: 700px) and (orientation: portrait), (max-width: 700px) and (orientation: landscape) {
+  .dark {
+    gap: 8px;
+  }
+  .dark::after {
+    margin-top: -8px;
+  }
+}
+/* Fills the sides on anything wider than a phone. */
 html:has(.light) {
   background: var(--cream);
 }
@@ -157,6 +211,13 @@ html:has(.saved) body {
 .fill {
   width: 100%;
   height: 100%;
+}
+.d,
+.p,
+.day-note,
+.steps p,
+.rate span {
+  text-wrap: balance;
 }
 .tile {
   border-radius: var(--r-l);
@@ -224,6 +285,9 @@ html:has(.saved) body {
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
+.wide-second {
+  grid-template-columns: 2fr 3fr;
+}
 .grow {
   flex: 1 1 0 !important;
   margin-top: -12px;
@@ -235,8 +299,8 @@ html:has(.saved) body {
   background: inherit;
   display: grid;
   gap: 10px;
-  padding: 8px 0 max(8px, env(safe-area-inset-bottom));
-  margin: -8px 0 calc(-1 * max(8px, env(safe-area-inset-bottom)));
+  padding: 8px 0 max(8px, var(--safe-bottom));
+  margin: -8px 0 calc(-1 * max(8px, var(--safe-bottom)));
 }
 .nav {
   grid-template-columns: 1fr 1fr;
@@ -375,9 +439,6 @@ html:has(.saved) body {
   display: grid;
   gap: 8px;
   margin-top: 4px;
-}
-.trouble .pair {
-  grid-template-columns: 2fr 3fr;
 }
 .today .note {
   text-align: left;
@@ -614,8 +675,16 @@ html:has(.saved) body {
   font-size: 42px;
   margin-top: 4px;
 }
+.get-set .instruction,
 .get-set .where {
   grid-column: 1 / -1;
+  line-height: 1.25;
+}
+.get-set .instruction {
+  font-size: 20px;
+  font-weight: 700;
+}
+.get-set .where {
   font-weight: 600;
 }
 .first {
@@ -642,7 +711,7 @@ html:has(.saved) body {
   gap: 8px;
 }
 .chords div {
-  height: 72px;
+  height: 54px;
   padding: 4px;
   border-radius: var(--r-s);
   background: var(--cream);
@@ -760,6 +829,7 @@ html:has(.saved) body {
   border-radius: 10px;
   background: var(--cream);
   color: var(--green);
+  font-style: normal;
 }
 .strip .step i svg {
   width: 40px;
@@ -961,8 +1031,44 @@ html:has(.saved) body {
   font-size: 36px;
 }
 
-/* Small phones, such as 375 x 667 */
-@container (max-height: 720px) {
+/* 390 x 844 and 393 x 852 phones. Makes room for the longest messages on Today and Grid. */
+@container (max-height: 830px) {
+  .today {
+    padding: 14px 20px;
+  }
+  .trouble {
+    gap: 4px;
+  }
+  .trouble .btn2 {
+    min-height: 48px;
+  }
+  .small {
+    margin-top: 5px;
+  }
+  .tempos {
+    gap: 6px;
+    padding: 6px 0;
+  }
+  .tempos div {
+    padding-bottom: 6px;
+  }
+  .choices {
+    padding: 10px 14px;
+  }
+  .heading .h1.long {
+    font-size: 27px;
+  }
+  .ask {
+    padding: 12px 14px;
+    gap: 8px;
+  }
+}
+
+/* Less than 780 below the clock: 375 x 667 phones, and 375 x 812 ones too. */
+@container (max-height: 780px) {
+  .count {
+    padding: 6px 8px;
+  }
   .cells span {
     height: 44px;
   }
@@ -1004,12 +1110,12 @@ html:has(.saved) body {
     min-height: 54px;
   }
   .tempos {
-    gap: 6px;
-    padding: 6px 0 8px;
+    gap: 4px;
+    padding: 4px 0 6px;
   }
   .tempos div {
-    font-size: 19px;
-    padding-bottom: 5px;
+    font-size: 18px;
+    padding-bottom: 3px;
   }
   .start,
   .saved .foot .btn,
@@ -1059,7 +1165,7 @@ html:has(.saved) body {
     padding: 6px 10px;
   }
   .rate {
-    min-height: 72px;
+    min-height: 78px;
     padding: 0 12px;
     gap: 12px;
   }
@@ -1067,7 +1173,11 @@ html:has(.saved) body {
     width: 38px;
   }
   .rate span {
-    letter-spacing: -0.01em;
+    line-height: 1.15;
+  }
+  .rate b {
+    font-size: 24px;
+    margin-bottom: 3px;
   }
   .note {
     font-size: 16px;
@@ -1090,8 +1200,11 @@ html:has(.saved) body {
     width: 68px;
     height: 68px;
   }
-  .chords div {
-    height: 54px;
+  .get-set .instruction {
+    font-size: 18px;
+  }
+  .get-set .where {
+    font-size: 16px;
   }
   .paused h1 {
     font-size: 40px;

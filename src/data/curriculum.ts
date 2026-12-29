@@ -166,6 +166,7 @@ export const curriculum: Curriculum = {
     {
       id: 'anyStart',
       name: 'Any start',
+      instruction: 'Up to the top, down to the bottom, back to the start.',
       startTempo: 70,
       targetTempo: 100,
       maxGoes: 2,
@@ -174,6 +175,7 @@ export const curriculum: Curriculum = {
     {
       id: 'anyOrder',
       name: 'Any order',
+      instruction: 'Play each note twice.',
       startTempo: 60,
       targetTempo: 90,
       maxGoes: 3,
@@ -182,6 +184,7 @@ export const curriculum: Curriculum = {
     {
       id: 'inASong',
       name: 'In a song',
+      instruction: 'Root six times, then walk to the next chord.',
       startTempo: 70,
       targetTempo: 100,
       maxGoes: 2,

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import type { Plugin } from 'vite';
+import { LAUNCH_FOLDER } from './launch-screens.ts';
 
 /** Writes dist/sw.js with a hash of every built file, so an update installs whole or not at all. */
 export function precache(): Plugin {
@@ -18,7 +19,7 @@ export function precache(): Plugin {
       const files = readdirSync(outDir, { recursive: true, withFileTypes: true })
         .filter((f) => f.isFile())
         .map((f) => relative(outDir, join(f.parentPath, f.name)).split(sep).join('/'))
-        .filter((f) => f !== 'sw.js' && !f.startsWith('.'))
+        .filter((f) => f !== 'sw.js' && !f.startsWith('.') && !f.startsWith(LAUNCH_FOLDER))
         .sort()
         .map((f) => ({
           // Ask for the folder, not index.html, because some hosts redirect index.html.

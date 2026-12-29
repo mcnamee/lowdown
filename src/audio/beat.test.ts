@@ -69,7 +69,7 @@ async function begin(promise: Promise<void>) {
 }
 
 const drums = c.exercises[0]!.drums;
-const request = (more: Partial<BeatRequest> = {}): BeatRequest => ({ tempo: 100, slots: 128, drums, ...more });
+const request = (more: Partial<BeatRequest> = {}): BeatRequest => ({ tempo: 100, slots: 128, drums, restartEvery: 8, ...more });
 const heard = () => audio.hits.filter((h) => h.stopped === null || h.stopped > h.at + 0.001);
 const times = () => [...new Set(heard().map((h) => h.at))].sort((a, b) => a - b);
 
@@ -203,6 +203,24 @@ describe('pause and carry on', () => {
     await reach(17);
     const after = [...new Set(audio.hits.slice(before).map((h) => h.at))];
     // Four counts two slots apart, then every slot.
+    expect(after.slice(1, 6).map((t, i) => Math.round((t - after[i]!) / slot))).toEqual([2, 2, 2, 2, 1]);
+  });
+
+  it.each([
+    [21, 16],
+    [31, 16],
+    [32, 32],
+    [47, 32],
+  ])('goes back to the start of a two-bar run: paused at %i, back at %i', async (pausedAt, from) => {
+    await begin(beat.start(request({ restartEvery: 16 })));
+    await reach(pausedAt);
+    beat.pause();
+    const before = audio.hits.length;
+    await begin(beat.carryOn());
+    expect(beat.position()).toMatchObject({ phase: 'waiting', from });
+    await reach(from);
+    // Still one bar of count-in: four hits, then the run.
+    const after = [...new Set(audio.hits.slice(before).map((h) => h.at))];
     expect(after.slice(1, 6).map((t, i) => Math.round((t - after[i]!) / slot))).toEqual([2, 2, 2, 2, 1]);
   });
 

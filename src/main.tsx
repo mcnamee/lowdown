@@ -4,6 +4,9 @@ import './fonts/fonts.css';
 import { saveForOffline, switchToWaitingUpdate } from './pwa/offline.ts';
 import { App } from './ui/App.tsx';
 import './ui/styles.css';
+import { keepUpright } from './ui/upright.ts';
+
+keepUpright();
 
 /** Numbers would jump if the fonts landed after the first drawing. Never wait long for them. */
 const fonts = Promise.race([

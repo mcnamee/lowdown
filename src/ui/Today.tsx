@@ -7,7 +7,7 @@ import { isMastered, isNewShape, isPlayed, isShowing, nextTempo, setShowing } fr
 import { daysBetween, localDate, type Practice, type Progress } from '../progress/types.ts';
 import { getOfflineState, subscribeOffline } from '../pwa/offline.ts';
 import { PlaySign, Tick, Wordmark } from './art.tsx';
-import { Nav, type Tab } from './parts.tsx';
+import { keep, Nav, type Tab } from './parts.tsx';
 import { useBackup } from './useBackup.tsx';
 import type { ProgressStore } from './useProgress.ts';
 
@@ -45,11 +45,11 @@ export function Today({ store, onStart, onTab }: { store: ProgressStore; onStart
       </header>
       <section className="tile green today">
         <h1 className="d">{done ? 'Done for today.' : allMastered ? 'Keep it sharp.' : "Today's practice"}</h1>
-        <p className="box-name">{boxName(curriculum, box)}</p>
+        <p className="box-name">{keep(boxName(curriculum, box))}</p>
         {status === 'unreadable' ? (
           <div className="trouble" role="alert">
             <p>Your results didn't load.</p>
-            <div className="pair">
+            <div className="pair wide-second">
               <button className="btn2 outline" onClick={() => void store.reload()}>
                 Try again
               </button>

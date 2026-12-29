@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { curriculum } from '../data/curriculum.ts';
 import type { BoxId } from '../data/types.ts';
 import { chooseBox } from '../progress/practice.ts';
@@ -24,6 +24,16 @@ export function App() {
   const [box, setBox] = useState<BoxId | null>(null);
   const [, redraw] = useState(0);
   const practising = session !== null;
+  const loading = store.status === 'loading';
+
+  // The splash is in the page itself. It goes in the same frame as the first real screen.
+  useLayoutEffect(() => {
+    const remove = () => document.getElementById('splash')?.remove();
+    if (!loading) return remove();
+    // Only if the phone never answers. Better a screen with a grey Start than a splash for ever.
+    const stuck = setTimeout(remove, 4000);
+    return () => clearTimeout(stuck);
+  }, [loading]);
 
   useEffect(askToKeepStorage, []);
   useEffect(() => (practising ? keepScreenOn() : undefined), [practising]);

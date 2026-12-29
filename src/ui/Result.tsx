@@ -5,20 +5,22 @@ import { getShape } from '../music/neck.ts';
 import type { Result as Answer } from '../progress/types.ts';
 import { CleanSign, NearlySign, NotYetSign, Pluck, Tick } from './art.tsx';
 import { Chord, Dot, Neck } from './Neck.tsx';
-import { Days } from './parts.tsx';
+import { Days, keep } from './parts.tsx';
 import type { Session, SessionControls } from './useSession.ts';
+import { useSettled } from './useSettled.ts';
 
 const ANSWERS: { id: Answer; colour: string; sign: ReactNode; name: string; meaning: string }[] = [
-  { id: 'clean', colour: 'green', sign: <CleanSign />, name: 'Clean', meaning: 'One slip at most. Eyes off your hand.' },
+  { id: 'clean', colour: 'green', sign: <CleanSign />, name: 'Clean', meaning: 'No stops. One slip at most. Eyes off your hand.' },
   { id: 'nearly', colour: 'purple', sign: <NearlySign />, name: 'Nearly', meaning: 'Kept going, but slipped or looked.' },
   { id: 'notYet', colour: 'orange', sign: <NotYetSign />, name: 'Not yet', meaning: 'Stopped, got lost, or it hurt.' },
 ];
 
 export function Result({ session, controls }: { session: Session; controls: SessionControls }) {
   const { go, answer, saveFailed } = session;
+  const settled = useSettled();
   const busy = answer !== null && !saveFailed;
   return (
-    <main className="screen light result">
+    <main className="screen light result" onClickCapture={settled}>
       <h1 className="d h1">How was that?</h1>
       <Neck box={go.box} show="all" />
       <Called go={go} />
@@ -94,14 +96,14 @@ export function Saved({ session, controls, showing, onShowShape }: SavedProps) {
   return (
     <main className="screen green saved">
       <header>
-        <h1 className={`d ${headline.length > 10 ? 'long' : ''}`}>{headline}</h1>
+        <h1 className={`d ${headline.length > 10 ? 'long' : ''}`}>{keep(headline)}</h1>
         {clean && <Pluck />}
       </header>
       <section className="tile cream-tile">
-        <p className="label">{about.label}</p>
+        <p className="label">{keep(about.label)}</p>
         <h2 className={`d ${about.tick ? 'long' : ''}`}>
           {about.tick && <Tick on="light" />}
-          {about.title}
+          <span>{about.title}</span>
         </h2>
         {about.days !== null && <Days done={about.days} of={curriculum.cleanDaysToPass} />}
         {about.lines.map((line) => (
@@ -120,8 +122,8 @@ export function Saved({ session, controls, showing, onShowShape }: SavedProps) {
       </section>
       <section className="tile purple">
         {next.label && <p className="label">{next.label}</p>}
-        <h2 className="d">{next.title}</h2>
-        <p className="p">{next.line}</p>
+        <h2 className="d">{keep(next.title)}</h2>
+        <p className="p">{keep(next.line)}</p>
       </section>
       <div className="grow" />
       <footer className="foot">

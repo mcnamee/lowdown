@@ -1,7 +1,7 @@
 // Plays real goes for three minutes of audio in Chromium, and compares three things on every eighth:
 // when each hit is booked, what the audio clock says, and what is on the screen.
 import assert from 'node:assert/strict';
-import { button, launch, phone, serve } from './harness.mjs';
+import { button, launch, phone, serve, settle } from './harness.mjs';
 
 const browser = await launch();
 const site = await serve();
@@ -49,6 +49,7 @@ while (total < 180) {
     `Worst hit ${(worstHit * 1000).toFixed(4)} ms out, worst screen ${(worstScreen * 1000).toFixed(1)} ms late,`,
     `hits booked at least ${(leastEarly * 1000).toFixed(0)} ms ahead.`,
   );
+  await settle(page);
   await page.locator('.rate').nth(1).click();
   await button(page, 'Next go').click();
 }
