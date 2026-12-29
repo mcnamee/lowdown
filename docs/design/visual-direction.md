@@ -21,7 +21,8 @@ Values are sampled from how the board looks, not its printed codes. Purple is sl
 | `--ink` | `#191718` | The neck, note tiles, text on orange and lilac |
 | `--ink-soft` | `#5A5048` | Quiet text on cream or sand |
 | `--pluck` | `#A974D6` | The accent line in the wordmark only. Never text |
-| `--fret` | `#7D736C` | Fret lines, and the outline of a box not started |
+| `--fret` | `#7D736C` | Fret lines, and the unfilled part of a working ring |
+| `--peg` | `#A79B92` | Outline of a box not started |
 
 Rules:
 
@@ -63,10 +64,10 @@ Calculated from the hex values. WCAG asks 4.5:1 for text, and 3:1 for large text
 | Lilac on moss | 5.41 | Time-left line |
 | Sand on ink | 13.33 | Strings, nut, fret labels |
 | Fret on ink | 3.86 | Fret lines |
-| Fret on sand | 3.45 | Outline of a box not started |
+| Peg on ink | 6.58 | Outline of a box not started |
 | Ink on cream / sand | 15.10 / 13.33 | Body text |
 | Ink-soft on cream / sand | 6.64 / 5.86 | Quiet text |
-| Green on sand | 8.98 | Mastered boxes, clean day marks |
+| Green on sand | 8.98 | Clean day marks |
 
 Fell short, and what we do about it:
 
@@ -78,7 +79,6 @@ Fell short, and what we do about it:
 | Purple on green | 2.13 | Banned for text and icons |
 | `--pluck` on green / cream | 3.52 / 2.89 | Decoration only |
 | Moss on deep, ink on deep | 1.46, 1.33 | Panel edges only. What sits inside passes |
-| Cream on sand | 1.13 | Working box fill. Its green outline is 8.98 |
 
 ## Type
 
@@ -102,7 +102,7 @@ DynaPuff was compared with Bagel Fat One, Titan One, Sniglet, Chewy and Cherry B
 | `--t-body` | 18px Outfit 450 | Reading text |
 | `--t-label` | 16 to 21px Outfit 600 to 700 | Labels |
 
-Nothing is smaller than 16px, except "low" and "high" inside a neck dot. Headlines use sentence case. Written loops such as "1 5 6 4" need extra word spacing (`.22em`), or they read as one number.
+Key names on buttons stack the letter over "flat", so both stay readable. Nothing is smaller than 16px, except "low" and "high" inside a neck dot. Headlines use sentence case. Written loops such as "1 5 6 4" need extra word spacing (`.22em`), or they read as one number.
 
 ## Spacing and corners
 
@@ -123,6 +123,10 @@ Export a full-square 180px PNG with no rounded corners and no transparency for i
 ## Motif: the pluck
 
 A fat string that wobbles and settles flat. Use it at most once on a screen: under the wordmark, or under a Clean result. It is not a smile. It may draw itself in once, over 400ms. Nothing else decorates the app. No confetti.
+
+## The grid is a neck
+
+Progress is drawn as a bass neck being filled in: keys are frets, shapes are strings, and mastered boxes are solid cream dots. Use the same ink, strings, nut and fret lines as the playing neck, but no numbers. That keeps the two from being mixed up.
 
 ## Movement
 
