@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest';
+import { curriculum as c } from '../data/curriculum.ts';
+import type { BoxId } from '../data/types.ts';
+import { buildGo, momentAt, upAndDown } from './go.ts';
+import { getShape, positions } from './neck.ts';
+import { seededRandom } from './random.ts';
+
+const ids = c.practiceOrder;
+const label = (box: BoxId, place: number) => getShape(c, box).notes[place]!.label;
+
+describe('any start', () => {
+  it('goes up, down and back in 15 notes from every start', () => {
+    for (let start = 0; start < 8; start++) {
+      const places = upAndDown(start, 8);
+      expect(places).toHaveLength(15);
+      expect(places[0]).toBe(start);
+      expect(places[14]).toBe(start);
+      expect(places.every((p, i) => i === 0 || Math.abs(p - places[i - 1]!) === 1)).toBe(true);
+      // The start is also met on the way past, so the ends are each touched once more at most.
+      expect(places.slice(1, -1).filter((p) => p === 7)).toHaveLength(start === 7 ? 0 : 1);
+      expect(places.slice(1, -1).filter((p) => p === 0)).toHaveLength(start === 0 ? 0 : 1);
+    }
+  });
+
+  it('matches the worked example, Home from note 5', () => {
+    expect(upAndDown(4, 8).map((p) => label('home:G', p)).join(' ')).toBe('5 6 7 8 7 6 5 4 3 2 1 2 3 4 5');
+  });
+
+  it('uses each note as the start once, and is silent on the last &', () => {
+    for (let seed = 0; seed < 300; seed++) {
+      const go = buildGo(c, { box: ids[seed % 36]!, exercise: 'anyStart', tempo: 70 }, seededRandom(seed));
+      expect(go.cues.map((cue) => cue.place).sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+      expect(go.cues.map((cue) => cue.slot)).toEqual([0, 16, 32, 48, 64, 80, 96, 112]);
+      expect(go.notes).toHaveLength(120);
+      for (const cue of go.cues) {
+        expect(momentAt(go, cue.slot).playing?.place).toBe(cue.place);
+        expect(momentAt(go, cue.slot + 14).playing?.place).toBe(cue.place);
+        expect(momentAt(go, cue.slot + 15).playing).toBeNull();
+      }
+    }
+  });
+});
+
+describe('any order', () => {
+  it.each([50, 60, 70, 79, 80, 90, 140])('keeps every rule at %i BPM over 1,500 seeds', (tempo) => {
+    let longest = 0;
+    for (let seed = 0; seed < 1500; seed++) {
+      const box = ids[seed % 36]!;
+      const go = buildGo(c, { box, exercise: 'anyOrder', tempo }, seededRandom(seed * 7919 + tempo));
+      const calls = go.cues.map((cue) => cue.place);
+      const jumps = calls.slice(1).map((p, i) => p - calls[i]!);
+      expect(calls).toHaveLength(32);
+      expect(label(box, calls[0]!)).toBe('1');
+      expect(jumps).not.toContain(0);
+      if (tempo < 80) expect(Math.max(...jumps.map(Math.abs))).toBeLessThanOrEqual(4);
+      longest = Math.max(longest, ...jumps.map(Math.abs));
+      for (let p = 0; p < 8; p++) expect(calls.filter((x) => x === p).length).toBeGreaterThanOrEqual(2);
+      expect(jumps.filter((j) => Math.abs(j) >= 3).length).toBeGreaterThanOrEqual(8);
+      for (let i = 0; i + 2 < jumps.length; i++) {
+        const three = jumps.slice(i, i + 3);
+        expect(three.every((j) => j === 1) || three.every((j) => j === -1)).toBe(false);
+      }
+      for (let i = 0; i + 3 < calls.length; i++)
+        expect(calls[i] === calls[i + 2] && calls[i + 1] === calls[i + 3]).toBe(false);
+    }
+    expect(longest).toBe(tempo < 80 ? 4 : 7);
+  });
+
+  it('plays each call long, short, gap, every two beats', () => {
+    const go = buildGo(c, { box: 'home:G', exercise: 'anyOrder', tempo: 60 }, seededRandom(1));
+    go.cues.forEach((cue, i) => {
+      expect(cue.slot).toBe(i * 4);
+      expect([0, 1, 2, 3].map((s) => momentAt(go, cue.slot + s).playing?.slot)).toEqual([
+        cue.slot,
+        cue.slot,
+        cue.slot + 2,
+        undefined,
+      ]);
+    });
+  });
+
+  it('differs from go to go', () => {
+    const lists = Array.from({ length: 50 }, (_, seed) =>
+      buildGo(c, { box: 'home:G', exercise: 'anyOrder', tempo: 60 }, seededRandom(seed)).cues.map((q) => q.place).join(),
+    );
+    expect(new Set(lists).size).toBe(50);
+  });
+});
+
+describe('in a song', () => {
+  it('matches the worked example, pattern A in Home in G', () => {
+    const go = buildGo(c, { box: 'home:G', exercise: 'inASong', tempo: 70, pattern: 'A' }, seededRandom(1));
+    const at = positions(c, 'home:G').map((p) => p.string + p.fret);
+    const bar = (n: number) => go.notes.slice(n * 8, n * 8 + 8).map((x) => at[x.place]);
+    const six = (n: string) => Array<string>(6).fill(n);
+    expect([bar(0), bar(1), bar(2), bar(3)]).toEqual([
+      [...six('E3'), 'A2', 'A3'],
+      [...six('A5'), 'D5', 'D4'],
+      [...six('D2'), 'D2', 'A5'],
+      [...six('A3'), 'A2', 'E5'],
+    ]);
+  });
+
+  it('uses the right root for doubled numbers', () => {
+    const root = (box: BoxId, pattern: string, chord: string) => {
+      const go = buildGo(c, { box, exercise: 'inASong', tempo: 70, pattern }, seededRandom(1));
+      return label(box, go.cues.find((q) => q.chord === chord)!.place);
+    };
+    expect(root('home:A', 'A', '1')).toBe('1');
+    expect(root('basement:A', 'A', '6')).toBe('low 6');
+    expect(root('nextDoor:A', 'C', '2')).toBe('low 2');
+  });
+
+  it('plays four bars four times and steps every walk into the next root, in all 36 boxes', () => {
+    for (const box of ids)
+      for (const { id, chords } of c.patterns) {
+        const go = buildGo(c, { box, exercise: 'inASong', tempo: 100, pattern: id }, seededRandom(1));
+        const pitch = positions(c, box).map((p) => p.pitch);
+        expect(go.cues.map((q) => q.chord)).toEqual([...chords, ...chords, ...chords, ...chords]);
+        expect(go.notes).toHaveLength(128);
+        go.cues.forEach((cue, i) => {
+          const next = go.cues[i + 1] ?? go.cues[0]!;
+          const step = Math.abs(pitch[cue.walk![1]]! - pitch[next.place]!);
+          expect(step === 1 || step === 2).toBe(true);
+        });
+      }
+  });
+});
+
+it('every shape, key and exercise can be built: 108 combinations', () => {
+  let built = 0;
+  for (const box of ids)
+    for (const e of c.exercises) {
+      const go = buildGo(c, { box, exercise: e.id, tempo: e.startTempo }, seededRandom(built));
+      expect(go.slots).toBe(128);
+      expect(momentAt(go, 127).next).toBeNull();
+      for (const bar of Object.values(go.drums)) expect(bar).toMatch(/^[x.]{8}$/);
+      built++;
+    }
+  expect(built).toBe(108);
+});

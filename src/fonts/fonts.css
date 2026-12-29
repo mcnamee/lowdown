@@ -1,0 +1,12 @@
+@font-face {
+  font-family: DynaPuff;
+  src: url('@fontsource/dynapuff/files/dynapuff-latin-700-normal.woff2') format('woff2');
+  font-weight: 700;
+  font-display: block;
+}
+@font-face {
+  font-family: Outfit;
+  src: url('@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: block;
+}
