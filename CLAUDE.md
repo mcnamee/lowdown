@@ -61,6 +61,7 @@ Confirmed:
 - Wants the focus on scale shapes and mastering them
 - Church plays in all 12 keys, so never limit the app to some of them. Recent set lists used D, E flat, F, G and A, so those come first in practice order
 - Right-handed
+- Says "G flat", not "F sharp". Starts Home in E on the open E string
 - Has played drums for 20 years, so time, counting and song structure are already strong
 - Uses an iPhone (iOS)
 - Progress is stored on the phone only, with no account or server
