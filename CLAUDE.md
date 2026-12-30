@@ -66,6 +66,8 @@ Confirmed:
 - Uses an iPhone (iOS)
 - Progress is stored on the phone only, with no account or server
 - The app can sit at a public web address
+- Progress is per shape, not per key, because a shape slides to every key. Each practice is Home in a changing key, then a new shape, then a riff worth showing off. See `docs/briefs/v2.md`
+- Needs the app explained before it moves: nothing starts without a tap
 
 If the player corrects something, update this file.
 
