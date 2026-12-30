@@ -50,8 +50,9 @@ const heading = (page, name) => page.getByRole('heading', { name, exact: true })
 
 /** From Get set to the result screen, at the exercise's target tempo if asked. */
 async function playGo(page, { tempo } = {}) {
-  await text(page, 'Get set').waitFor();
+  // Without a tempo to set there is nothing to catch, and at these speeds Get set may already be over.
   if (tempo) {
+    await text(page, 'Get set').waitFor();
     await pause(page);
     while (Number(await page.locator('.tempo b').textContent()) < tempo) await button(page, 'Faster').click();
     await button(page, 'Carry on').click();
@@ -98,15 +99,22 @@ const atTarget = (...shapes) => (p) => {
 };
 /** Plays goes, with the same answer to each, until the last one is saved. Gives back what each was. */
 async function playGoes(page, count, result) {
+  // Watched from before the tap and read in one look, as Get set is soon over at these speeds.
+  const getSet = () =>
+    page.waitForFunction(() => {
+      const all = ['.bar b', '.bar span', '.get-set h1'].map((e) => document.querySelector(e)?.textContent);
+      return all.every(Boolean) && all.join(', ');
+    });
   const played = [];
+  let watching = getSet();
   for (let i = 0; i < count; i++) {
-    await text(page, 'Get set').waitFor();
-    played.push([page.locator('.bar b').first(), page.locator('.bar span'), page.locator('.get-set h1')]);
-    played[i] = (await Promise.all(played[i].map((e) => e.textContent()))).join(', ').replace(/\u00a0/g, ' ');
-    await playGo(page);
+    played.push((await (await watching).jsonValue()).replace(/\u00a0/g, ' '));
+    await playOut(page);
     await answer(page, result);
     await page.locator('.saved').waitFor();
-    if (i < count - 1) await button(page, 'Next go').click();
+    if (i === count - 1) break;
+    watching = getSet();
+    await button(page, 'Next go').click();
   }
   return played;
 }
@@ -321,6 +329,8 @@ test('a stalled shape: ignore it, stay, or swap', async (site, browser) => {
   const staying = await openOn(other, site);
   await button(staying, 'Stay with this one').click();
   await button(staying, 'Change key').waitFor();
+  // Choices save in the background, so give this one time to land before cutting the page off.
+  for (let i = 0; i < 100 && (await saved(staying)).run; i++) await staying.waitForTimeout(50);
   await staying.reload();
   await button(staying, 'Change key').waitFor();
   assert.match((await parts(staying))[1], /Minor scale/);
@@ -427,9 +437,8 @@ test('In a song says which root to play, on every phone', async (site, browser) 
       const context = await seasoned(browser, site.url, { viewport, speed: 25 }, p);
       contexts.push(context);
       const page = await openOn(context, site);
-      await start(page);
-      // All read at once, as the fast clock soon moves on.
-      const getSet = await page.waitForFunction(
+      // Watched from before the tap and all read at once, as the fast clock soon moves on.
+      const watching = page.waitForFunction(
         () => {
           const s = document.querySelector('.screen');
           if (!s.querySelector('.get-set')) return null;
@@ -442,7 +451,8 @@ test('In a song says which root to play, on every phone', async (site, browser) 
         null,
         { polling: 'raf' },
       );
-      const { said, over, neck } = await getSet.jsonValue();
+      await start(page);
+      const { said, over, neck } = await (await watching).jsonValue();
       const where = `${shape}, ${showing ? 'showing' : 'hidden'}, at ${viewport.width} x ${viewport.height}`;
       assert.deepEqual(said, lines, where);
       assert.deepEqual(over, [0, 0], where);

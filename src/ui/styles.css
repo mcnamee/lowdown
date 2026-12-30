@@ -1552,6 +1552,11 @@ html:has(.saved) body {
   .pick button {
     height: 46px;
   }
+  /* Leaves room for a line to wrap once more than expected. Browsers differ. */
+  .about-app {
+    font-size: 18px;
+    line-height: 1.25;
+  }
   .steps-to-play h1 {
     font-size: 30px;
   }
