@@ -21,6 +21,8 @@ Numbers do three jobs, so always make clear which one is meant:
 - **"note 5"**: a note in a scale shape, counted from the 1 of the key. The root of the 5 chord is note 5.
 - **"the 5 of the chord"**: a note counted from the root being played. Not used in version one.
 
+A minor song **"sits on the 6"**. Still count from the 1 of the key. Never say "Minor in G" for a song in the key of G.
+
 In a major key the 2, 3 and 6 chords are normally minor. Write plain numbers unless the difference changes what the hand does.
 
 ### Chord note coordinates
@@ -42,13 +44,16 @@ Notes of a chord are stored relative to the root being played as (strings toward
 
 ### Scale shape coordinates
 
-Counted from the 1 of the key, as (string, fret). Full positions, fingers and exceptions for each key are in `docs/curriculum/v1.md`.
+Counted from the 1 of the key, as (string, fret). Full positions, fingers and exceptions for each key are in `docs/curriculum/v1.md` (first three) and `docs/curriculum/v2.md` (last three).
 
 | Shape | Notes, lowest to highest |
 |---|---|
 | Home | 1 (0, 0), 2 (0, +2), 3 (+1, -1), 4 (+1, 0), 5 (+1, +2), 6 (+2, -1), 7 (+2, +1), 8 (+2, +2) |
 | Basement | low 6 (0, -3), 7 (0, -1), 1 (0, 0), 2 (+1, -3), 3 (+1, -1), 4 (+1, 0), 5 (+2, -3), high 6 (+2, -1) |
 | Next Door | low 2 (-2, 0), 3 (-2, +2), 4 (-2, +3), 5 (-1, 0), 6 (-1, +2), 7 (0, -1), 1 (0, 0), high 2 (0, +2) |
+| Five-note | low 5 (-1, 0), low 6 (-1, +2), 1 (0, 0), 2 (0, +2), 3 (+1, -1), high 5 (+1, +2), high 6 (+2, -1), 8 (+2, +2) |
+| Garage (blues) | low 6 (0, -3), 1 (0, 0), 2 (+1, -3), flat 3 (+1, -2), 3 (+1, -1), 5 (+2, -3), high 6 (+2, -1), 8 (+3, -3) |
+| Backyard (minor) | low 3 (-1, -3), 4 (-1, -2), 5 (-1, 0), 6 (0, -3), 7 (0, -1), 1 (0, 0), 2 (+1, -3), high 3 (+1, -1) |
 
 Check that a shape fits on the neck before showing it: no frets below 0, no strings that don't exist.
 
