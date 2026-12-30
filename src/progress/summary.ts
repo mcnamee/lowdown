@@ -67,6 +67,8 @@ export function summarise(c: Curriculum, before: Progress, after: Progress, go: 
   const stuck = go.tempo <= c.tempo.min && (go.result === 'notYet' || (go.result === 'nearly' && nearlies > 0));
   const offerShape = stuck && !wasMastered && !isShowing(c, after, shape);
   const next = nextGo(c, after, practice);
+  /** Next go plays the same thing again. */
+  const again = next?.shape === shape && next.exercise === go.exercise;
   const allMastered = c.shapes.every(({ id }) => isMastered(c, after, id));
 
   return {
@@ -111,13 +113,14 @@ export function summarise(c: Curriculum, before: Progress, after: Progress, go: 
     }
     if (go.result === 'notYet') {
       if (offerShape) return { title: 'Want to see the shape?', lines: [HURTS], offerShape };
-      return { title: stuck ? "That's fine. Go again." : "That's fine. Slow it down.", lines: [HURTS] };
+      if (again) return { title: stuck ? "That's fine. Go again." : "That's fine. Slow it down.", lines: [HURTS] };
+      return { title: "That's fine.", lines: [stuck ? HURTS : `It's slower next time. ${HURTS}`] };
     }
     if (offerShape) return { title: 'Want to see the shape?', offerShape };
-    if (go.result === 'clean' && go.shapeShown) return { title: 'Now hide it.' };
+    if (go.result === 'clean' && go.shapeShown) return { title: again ? 'Now hide it.' : 'Next time, hidden.' };
     if (counts(c, go)) return cleanTile();
     const best = after.shapes[shape]?.exercises[go.exercise]?.bestClean;
-    return { label: 'Best clean tempo', title: best ? `${best} BPM` : 'No clean go yet' };
+    return { title: best ? `Best ${best} BPM` : 'No clean go yet' };
   }
 
   function cleanTile(): Pick<Summary['about'], 'title' | 'lines'> & Partial<Summary['about']> {

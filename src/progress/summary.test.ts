@@ -70,12 +70,48 @@ describe('the first tile', () => {
     expect(say({ ...mastered, filledKeys: ['Eb'] }, { key: 'Eb' }).about).toMatchObject({ title: 'Still mastered', lines: ['Still got it.'] });
   });
   it('below target, showing, Nearly and Not yet', () => {
-    expect(say(settled(), { tempo: 80 }).about).toMatchObject({ label: 'Best clean tempo', title: '80 BPM' });
-    expect(say(settled(), { tempo: 60, shapeShown: true }).about.title).toBe('Now hide it.');
-    expect(say(settled(), { tempo: 80, result: 'nearly' }).about).toMatchObject({ label: 'Best clean tempo', title: 'No clean go yet' });
-    expect(say(settled(), { result: 'notYet' })).toMatchObject({
-      headline: 'Not yet.',
-      about: { title: "That's fine. Slow it down.", lines: ['If your hand hurts, stop for the day.'], offerShape: false },
+    expect(say(settled(), { tempo: 80 }).about).toMatchObject({ label: 'Major scale, Any order', title: 'Best 80 BPM' });
+    expect(say(settled(), { tempo: 80, result: 'nearly' }).about).toMatchObject({ label: 'Major scale, Any order', title: 'No clean go yet' });
+  });
+  describe('only gives an order when the next go is the same thing again', () => {
+    const HURTS = 'If your hand hurts, stop for the day.';
+    // After this, the Major scale's Any order is played twice.
+    const warm = play(settled(), { exercise: 'anyStart' });
+    const twice = play(warm, { result: 'nearly' });
+    const showing = (p: Progress) => setShowing(c, p, 'major', true);
+    const lastGo = (more: Partial<FinishedGo>) => {
+      let p = settled();
+      while (p.practice?.goes.length !== 7) p = playNext(p, DAY, () => 'nearly');
+      const said = say(p, { shape: 'minor', key: 'E', exercise: 'inASong', ...more });
+      expect(said.nextGo).toBeNull();
+      return said.about;
+    };
+    it('Not yet', () => {
+      const notYet = { result: 'notYet', tempo: 80 } as const;
+      expect(say(warm, notYet)).toMatchObject({
+        headline: 'Not yet.',
+        about: { label: 'Major scale, Any order', title: "That's fine. Slow it down.", lines: [HURTS], offerShape: false },
+      });
+      const later = { title: "That's fine.", lines: [`It's slower next time. ${HURTS}`] };
+      // Another exercise, another shape, and nothing left.
+      expect(say(settled(), { ...notYet, exercise: 'anyStart' }).about).toMatchObject(later);
+      expect(say(twice, notYet).about).toMatchObject(later);
+      expect(lastGo(notYet)).toMatchObject(later);
+    });
+    it('Not yet at the slowest tempo, with the shape showing', () => {
+      const slowest = { result: 'notYet', tempo: 50, shapeShown: true } as const;
+      expect(say(showing(warm), slowest).about).toMatchObject({ title: "That's fine. Go again.", lines: [HURTS] });
+      const later = { title: "That's fine.", lines: [HURTS], offerShape: false };
+      expect(say(showing(settled()), { ...slowest, exercise: 'anyStart' }).about).toMatchObject(later);
+      expect(say(showing(twice), slowest).about).toMatchObject(later);
+      expect(lastGo(slowest)).toMatchObject(later);
+    });
+    it('Clean with the shape showing', () => {
+      const shown = { tempo: 60, shapeShown: true } as const;
+      expect(say(warm, shown).about.title).toBe('Now hide it.');
+      expect(say(settled(), { ...shown, exercise: 'anyStart' }).about.title).toBe('Next time, hidden.');
+      expect(say(twice, shown).about.title).toBe('Next time, hidden.');
+      expect(lastGo(shown).title).toBe('Next time, hidden.');
     });
   });
   it('at 50 BPM offers the shape, if it is hidden', () => {
@@ -93,7 +129,7 @@ describe('the first tile', () => {
     expect(say(settled(), n).about).toMatchObject({ title: 'No clean go yet', offerShape: false });
     // A second Nearly in a row. The next go is another shape by then, so nothing is said about this tempo.
     expect(say(play(settled(), n), n).about).toMatchObject({ label: 'Major scale, Any order', title: 'Want to see the shape?', offerShape: true });
-    expect(say(play(showing, n), n).about).toMatchObject({ label: 'Best clean tempo', offerShape: false });
+    expect(say(play(showing, n), n).about).toMatchObject({ title: 'No clean go yet', offerShape: false });
     expect(say(play(settled(), { ...n, tempo: 60 }), { ...n, tempo: 60 }).about.offerShape).toBe(false);
   });
   it('a visit never shows clean keys', () => {

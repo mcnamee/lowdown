@@ -8,7 +8,7 @@ import { useSettled } from './useSettled.ts';
 
 interface SitsOnTheSixProps {
   box: BoxId;
-  /** Before the first go in one of these shapes, not from a button. */
+  /** Before the first go in one of these shapes. Not from a button, or for a shape that is already the player's. */
   first?: boolean;
   done: string;
   onBack(): void;
@@ -42,8 +42,8 @@ export function SitsOnTheSix({ box, first = false, done, onBack, onDone }: SitsO
   );
 }
 
-/** Once, on the first open after the update, for a player with results from version one. */
-export function WhatsChanged({ onDone }: { onDone(): void }) {
+/** Once, for a player with results from version one: on the first open after the update, or after restoring them. */
+export function WhatsChanged({ restored, onDone }: { restored: boolean; onDone(): void }) {
   const settled = useSettled();
   return (
     <main className="screen light" onClickCapture={settled}>
@@ -62,7 +62,8 @@ export function WhatsChanged({ onDone }: { onDone(): void }) {
           </div>
         ))}
       </section>
-      <p className="p">Everything you've earned came with you.</p>
+      <p className="p">{curriculum.howThisWorks.day}</p>
+      <p className="p">{restored ? 'Your progress is back.' : "Everything you've earned came with you."}</p>
       <div className="grow" />
       <button className="btn orange" onClick={onDone}>
         Got it

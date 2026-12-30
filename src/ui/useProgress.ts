@@ -9,6 +9,8 @@ export type Change = (progress: Progress) => Progress;
 export interface ProgressStore {
   progress: Progress;
   status: 'loading' | 'ready' | 'unreadable';
+  /** A backup was put in place since the app opened. */
+  restored: boolean;
   reload(): Promise<void>;
   /** For choices that can be made again. Shows at once and saves in the background. */
   change(change: Change): Progress;
@@ -20,6 +22,7 @@ export interface ProgressStore {
 export function useProgress(): ProgressStore {
   const [progress, setProgress] = useState(noProgress);
   const [status, setStatus] = useState<ProgressStore['status']>('loading');
+  const [restored, setRestored] = useState(false);
   // The newest progress, for two changes in the same tap.
   const latest = useRef(progress);
   const show = useCallback((next: Progress) => {
@@ -68,9 +71,10 @@ export function useProgress(): ProgressStore {
       // Reading How this works belongs to the player, not the file, so an old backup can't bring it back.
       show(await replaceProgress(explain(progress, ...latest.current.explained)));
       setStatus('ready');
+      setRestored(true);
     },
     [show],
   );
 
-  return { progress, status, reload, change, save, restore };
+  return { progress, status, restored, reload, change, save, restore };
 }

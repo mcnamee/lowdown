@@ -6,7 +6,7 @@ import { isMastered } from '../progress/rules.ts';
 import { localDate } from '../progress/types.ts';
 import { KeyRing } from './KeyRing.tsx';
 import { Nav, ShapeRow, type Tab } from './parts.tsx';
-import { useBackup } from './useBackup.tsx';
+import { NotLoaded, useBackup } from './useBackup.tsx';
 import type { ProgressStore } from './useProgress.ts';
 
 interface YourProgressProps {
@@ -27,19 +27,19 @@ export function YourProgress({ store, onOpen, onTab }: YourProgressProps) {
     <main className="screen light">
       <header className="heading">
         <h1 className="d h1">{allYours ? 'All six are yours.' : 'Your shapes'}</h1>
-        <p className="p">
-          {unreadable
-            ? "Your results didn't load."
-            : allYours
+        {!unreadable && (
+          <p className="p">
+            {allYours
               ? 'Keep them sharp.'
               : 'Play three exercises Clean, in three keys, on three days. Then the shape is yours in all 12.'}
-        </p>
+          </p>
+        )}
       </header>
       {!unreadable && (
         <>
           <section className="tile green list">
             {curriculum.shapes.map(({ id }) => (
-              <ShapeRow key={id} p={p} shape={id} onNow={id === today.shape} onPick={() => onOpen(id)} />
+              <ShapeRow key={id} p={p} shape={id} onNow={p.goCount > 0 && id === today.shape} onPick={() => onOpen(id)} />
             ))}
           </section>
           <section className="tile sand ring-tile">
@@ -53,9 +53,11 @@ export function YourProgress({ store, onOpen, onTab }: YourProgressProps) {
           </section>
         </>
       )}
-      <div className="grow" />
+      {!unreadable && <div className="grow" />}
       {backup.panel}
-      {!backup.asking && (
+      {backup.asking ? null : unreadable ? (
+        <NotLoaded store={store} onRestore={backup.choose} />
+      ) : (
         <div className="pair">
           <button className="btn2 outline" onClick={backup.save} disabled={status !== 'ready'}>
             Save backup
@@ -65,6 +67,7 @@ export function YourProgress({ store, onOpen, onTab }: YourProgressProps) {
           </button>
         </div>
       )}
+      {unreadable && <div className="grow" />}
       <Nav on="progress" onTab={onTab} />
     </main>
   );

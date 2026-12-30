@@ -1,4 +1,4 @@
-import type { Box, BoxId, Curriculum, Exercise, ExerciseId, Finger, Key, KeyId, Shape, ShapeId, StringName } from '../data/types.ts';
+import type { Box, BoxId, Curriculum, Exercise, ExerciseId, Finger, Key, KeyId, PatternId, Shape, ShapeId, StringName } from '../data/types.ts';
 
 export interface Position {
   label: string;
@@ -62,4 +62,17 @@ export function whereItSits(c: Curriculum, id: BoxId): string {
   return finger === 'open'
     ? `${name} at open ${string} string, no finger`
     : `${name} at ${string} string, fret ${fret}, ${finger} finger`;
+}
+
+/**
+ * Which note to play for a chord whose number is in the shape twice: "5 chord: play the high 5." Leaves out
+ * the note the shape sits on, as `whereItSits` has said that one.
+ */
+export function rootLines(c: Curriculum, id: BoxId, pattern: PatternId): string[] {
+  const { chordRoots, sitsOn, patterns } = getShape(c, id);
+  const { chords } = found(patterns.find((p) => p.id === pattern), `${id} pattern ${pattern}`);
+  return [...new Set(chords)]
+    .sort()
+    .filter((chord) => chordRoots[chord] && chordRoots[chord] !== sitsOn)
+    .map((chord) => `${chord} chord: play the ${chordRoots[chord]}.`);
 }

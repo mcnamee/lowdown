@@ -2,7 +2,7 @@ import { memo, useEffect, useRef } from 'react';
 import type { BeatPosition, BeatState } from '../audio/beat.ts';
 import { curriculum } from '../data/curriculum.ts';
 import { momentAt, SLOTS_PER_BAR, type Cue, type Go } from '../music/go.ts';
-import { getExercise, getKey, getShape, sitsOnTheSix, whereItSits } from '../music/neck.ts';
+import { getExercise, getKey, getShape, rootLines, sitsOnTheSix, whereItSits } from '../music/neck.ts';
 import { PauseSign, PlaySign } from './art.tsx';
 import { BigDot, Chord, Dot, Neck } from './Neck.tsx';
 import { beat, useBeatPosition, useBeatState } from './useBeat.ts';
@@ -52,10 +52,11 @@ function GetSet({ session, controls, at }: { session: Session; controls: Session
   const count = at.phase === 'countIn' ? Math.floor((at.slot + SLOTS_PER_BAR) / 2) : -1;
   const { name, instruction } = getExercise(curriculum, go.exercise);
   const chords = getShape(curriculum, go.box).patterns.find((p) => p.id === go.pattern)?.chords;
+  const roots = go.pattern ? rootLines(curriculum, go.box, go.pattern) : [];
   return (
     <main className="screen dark">
       <Bar go={go} shown={shown} big />
-      <section className="tile purple get-set">
+      <section className={`tile purple get-set ${roots.length > 0 ? 'more' : ''} ${visible ? 'shown' : ''}`}>
         <div>
           <p className="label">Get set</p>
           <h1 className="d">{name}</h1>
@@ -76,6 +77,13 @@ function GetSet({ session, controls, at }: { session: Session; controls: Session
           </div>
         )}
         <p className="p instruction">{instruction}</p>
+        {roots.length > 0 && (
+          <p className="p roots">
+            {roots.map((line) => (
+              <span key={line}>{line} </span>
+            ))}
+          </p>
+        )}
         <p className="p where">{whereItSits(curriculum, go.box)}.</p>
       </section>
       <Neck box={go.box} show={visible ? 'all' : 'rest'} />

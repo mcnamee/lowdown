@@ -67,7 +67,7 @@ export function App() {
     const { stage, go, summary } = session;
     if (stage === 'how') return <FirstTime session={session} controls={controls} progress={p} />;
     if (stage === 'six')
-      return <SitsOnTheSix box={go.box} first done="I'm ready" onBack={controls.leave} onDone={controls.ready} />;
+      return <SitsOnTheSix box={go.box} first={!p.practice?.visit} done="I'm ready" onBack={controls.leave} onDone={controls.ready} />;
     if (stage === 'go') return <Practice session={session} controls={controls} onHow={onHow} />;
     if (stage === 'result') return <Result session={session} controls={controls} />;
     if (summary?.won) return <Won session={session} controls={controls} progress={p} />;
@@ -83,7 +83,7 @@ export function App() {
   }
   if (installing) return <Install onSkip={() => setInstalling(false)} />;
   if (status === 'ready' && p.hadOldNames && !p.explained.includes('newNames'))
-    return <WhatsChanged onDone={() => change((p) => explain(p, 'newNames'))} />;
+    return <WhatsChanged restored={store.restored} onDone={() => change((p) => explain(p, 'newNames'))} />;
 
   if (six) {
     const close = () => setSix(null);

@@ -22,8 +22,8 @@ export function useBackup(store: ProgressStore): {
 
   const shown = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    // Braces matter: newer browsers return a promise here, and React would call it as a clean-up.
-    shown.current?.scrollIntoView({ block: 'nearest' });
+    // All the way down, so the buttons under it are in view too, and nothing is behind the tabs.
+    shown.current?.closest('.screen')?.scrollTo(0, 1e6);
   }, [message, backup]);
 
   const save = () => {
@@ -98,3 +98,18 @@ export function useBackup(store: ProgressStore): {
     busy: backup !== null || message !== '',
   };
 }
+
+/** On Today and Progress, when what is on the phone can't be read. */
+export const NotLoaded = ({ store, onRestore }: { store: ProgressStore; onRestore(): void }) => (
+  <section className="tile purple told-tile" role="alert">
+    <p>Your results didn't load.</p>
+    <div className="pair">
+      <button className="btn2" onClick={() => void store.reload()}>
+        Try again
+      </button>
+      <button className="btn2" onClick={onRestore}>
+        Restore a backup
+      </button>
+    </div>
+  </section>
+);

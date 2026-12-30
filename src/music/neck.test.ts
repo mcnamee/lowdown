@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { curriculum as c } from '../data/curriculum.ts';
 import { between, NEW_NAMES, tableAfter, v1, v2 } from './docs.testing.ts';
-import { boxIdOf, boxName, boxOf, getBox, getKey, getShape, positions, sitsOnTheSix, whereItSits } from './neck.ts';
+import { boxIdOf, boxName, boxOf, getBox, getKey, getShape, positions, rootLines, sitsOnTheSix, whereItSits } from './neck.ts';
 
 const shapeCalled = (name: string) => c.shapes.find((s) => s.name === name)!;
 const keyCalled = (name: string) => c.keys.find((k) => k.name === name)!;
@@ -161,6 +161,25 @@ describe('the curriculum data', () => {
     );
     expect(marked.sort()).toEqual(withOpen.sort());
     expect(marked).toEqual(listed.sort());
+  });
+
+  it('says which root to play whenever a shape has two', () => {
+    const table = tableAfter(v2, '**Which root to play**').map(([shape, pattern, line]) => [`${shape} ${pattern}`, line]);
+    const said: string[][] = [];
+    for (const { id, name, patterns, chordRoots, notes, sitsOn } of c.shapes)
+      for (const { id: pattern, chords } of patterns) {
+        const lines = rootLines(c, boxOf(id, 'D'), pattern);
+        for (const chord of new Set(chords)) {
+          // "high 5" is a 5. "flat 3" is not a 3.
+          const choices = notes.filter(({ label }) => label.replace(/^(low|high) /, '') === chord);
+          const root = chordRoots[chord] ?? chord;
+          const line = `${chord} chord: play the ${root}.`;
+          // Get set already points to the note the shape sits on.
+          expect(lines.includes(line), `${name} ${pattern}, ${chord} chord`).toBe(choices.length > 1 && root !== sitsOn);
+        }
+        if (lines.length) said.push([`${name} ${pattern}`, `"${lines.join(' ')}"`]);
+      }
+    expect(said).toEqual(table);
   });
 
   it('has the documented order of keys, and moves a new shape off open strings', () => {

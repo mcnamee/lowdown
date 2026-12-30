@@ -4,7 +4,7 @@ import { keyWithId, shapeWithId } from '../music/neck.ts';
 import { cleanKeys, isMastered } from '../progress/rules.ts';
 import { howFar } from '../progress/today.ts';
 import type { Progress } from '../progress/types.ts';
-import { Tick } from './art.tsx';
+import { CleanSign, Tick } from './art.tsx';
 
 const NAMES = curriculum.shapes.map((shape) => shape.name);
 
@@ -92,7 +92,8 @@ export function KeyMarks({ keys, all = false }: { keys: readonly KeyId[]; all?: 
     <span className="key-marks" role="img" aria-label={[count, names.join(', ')].filter(Boolean).join(': ')}>
       {upToThree.map((i) => (
         <i key={i} className={all || i < keys.length ? 'on' : ''}>
-          {names[i]}
+          {/* Counted before keys were kept, so there is no name to show. */}
+          {names[i] ?? (all && <CleanSign />)}
         </i>
       ))}
     </span>

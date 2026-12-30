@@ -66,6 +66,7 @@ function Called({ go }: { go: Go }) {
               <i>
                 <Chord number={cue.chord!} />
               </i>
+              {dot(cue.place)}
               {dot(cue.walk![0])}
               {dot(cue.walk![1])}
             </span>
@@ -128,7 +129,7 @@ export function Saved({ session, controls, showing, onShowShape }: SavedProps) {
 }
 
 export const NextTile = ({ next, showing }: { next: Summary['next']; showing: boolean }) => (
-  <section className="tile purple">
+  <section className="tile purple next-tile">
     {next.label && <p className="label">{next.label}</p>}
     <h2 className="d">{keep(next.title)}</h2>
     {next.lines.map((line) => (

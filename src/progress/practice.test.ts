@@ -83,7 +83,7 @@ describe('a new shape and open strings', () => {
       expect(songKeys(settled(), shape, key)).toEqual([`${shape} ${moved}`, `major ${key}`].sort());
     },
   );
-  it('plays the Minor scale in E when the key is G, as in the curriculum', () => {
+  it('plays the Minor scale in the key of E on a day in the key of G, as in the curriculum', () => {
     expect(songKeys(settled(), 'minor', 'G')).toEqual(['major G', 'minor E']);
   });
   it('uses the key the player picked, open strings and all', () => {

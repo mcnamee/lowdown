@@ -342,10 +342,6 @@ html:has(.saved) body {
   text-align: center;
   font-weight: 600;
 }
-.note,
-.ask {
-  scroll-margin-bottom: calc(80px + max(8px, var(--safe-bottom)));
-}
 [hidden] {
   display: none !important;
 }
@@ -450,6 +446,9 @@ html:has(.saved) body {
   font-size: 18px;
   font-weight: 700;
   box-shadow: inset 0 0 0 3px currentColor;
+}
+.key-marks svg {
+  width: 22px;
 }
 .key-marks .on {
   background: var(--green);
@@ -570,6 +569,7 @@ html:has(.saved) body {
 }
 .today header p:first-child {
   grid-column: 1 / -1;
+  text-wrap: balance;
 }
 .today h1 {
   font-size: 52px;
@@ -833,6 +833,10 @@ html:has(.saved) body {
   align-self: flex-end;
   height: calc(100% - 34px);
 }
+/* Clear of "Start on". */
+.demo .now:not(.hid) .ink:first-child .fill {
+  transform: translateX(11px);
+}
 @container (max-height: 690px) {
   .demo .sq-now .fill {
     transform: translateX(20px);
@@ -1031,6 +1035,7 @@ html:has(.saved) body {
   margin-top: 4px;
 }
 .get-set .instruction,
+.get-set .roots,
 .get-set .where {
   grid-column: 1 / -1;
   line-height: 1.25;
@@ -1039,8 +1044,14 @@ html:has(.saved) body {
   font-size: 20px;
   font-weight: 700;
 }
-.get-set .where {
+.get-set .where,
+.get-set .roots {
   font-weight: 600;
+}
+/* One chord to a line, when they don't all fit on one. */
+.roots span {
+  display: inline-block;
+  margin-right: 0.3em;
 }
 .first {
   display: flex;
@@ -1071,6 +1082,30 @@ html:has(.saved) body {
   border-radius: var(--r-s);
   background: var(--cream);
   color: var(--green);
+}
+
+/* With root lines to fit in, the words give up height so the neck can be read. */
+.get-set.more > div:has(+ .chords) {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.get-set.more h1 {
+  margin-top: 0;
+  font-size: 36px;
+}
+.more.shown .chords div {
+  height: 46px;
+}
+/* The neck under it lights this note and names the finger, so this is for VoiceOver only. */
+.more.shown .where {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.more ~ .count.big span {
+  height: 48px;
 }
 
 /* Paused */
@@ -1244,6 +1279,10 @@ html:has(.saved) body {
 .saved .tile .btn2 {
   margin-top: 12px;
 }
+/* Lines sit evenly, whether or not one wraps. */
+.saved .next-tile .p + .p {
+  margin-top: 0;
+}
 .cream-tile .p {
   color: var(--ink);
   font-weight: 550;
@@ -1266,6 +1305,10 @@ html:has(.saved) body {
   font-size: 22px;
   font-weight: 600;
   margin-top: 4px;
+}
+.won header p:only-child {
+  font-size: 19px;
+  text-wrap: balance;
 }
 .won .pluck {
   width: 150px;
@@ -1555,7 +1598,7 @@ html:has(.saved) body {
     padding: 10px 16px 12px;
     gap: 5px;
   }
-  .get-set h1 {
+  .get-set.get-set h1 {
     font-size: 30px;
   }
   .first svg {
@@ -1565,6 +1608,7 @@ html:has(.saved) body {
   .get-set .instruction {
     font-size: 18px;
   }
+  .get-set .roots,
   .get-set .where {
     font-size: 16px;
   }
@@ -1736,7 +1780,7 @@ html:has(.saved) body {
   .get-set h1 {
     margin-top: 0;
   }
-  .count.big span {
+  .screen .count.big span {
     height: 44px;
   }
   .paused h1 {

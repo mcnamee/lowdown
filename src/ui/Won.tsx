@@ -28,7 +28,7 @@ export function Won({ session, controls, progress: p }: { session: Session; cont
         </h1>
         <div>
           <p>{wonLine}</p>
-          <Pluck />
+          {won === 'shape' && <Pluck />}
         </div>
       </header>
       {won === 'allKeys' ? (

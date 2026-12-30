@@ -124,10 +124,15 @@ test('first open to a saved result, then a reload keeps it', async (site, browse
   await text(page, "Today's key").waitFor();
   assert.equal(await todaysKey(page), 'G');
   assert.deepEqual(await parts(page), [
-    'First / Major scale / 0 of 12 keys filled',
+    "First / Major scale / Warm up in today's key",
     'Then, new shape / Minor scale / Key of E',
-    'Last / In a song / Each in its own key',
+    'Last / In a song / Key of G, then E',
   ]);
+  assert.equal(await page.locator('.nine').count(), 0, 'no marks before the first one');
+  await button(page, 'Progress').click();
+  await page.getByRole('button', { name: 'Minor scale, Not started', exact: true }).waitFor();
+  assert.equal(await page.getByText('On now.').count(), 0);
+  await button(page, 'Today').click();
   await start(page);
   // The first ever go. Hidden, it counts like any other.
   await button(page, 'Show me').waitFor();
@@ -183,7 +188,8 @@ test('a shape is mastered in three keys on three dates, and fills a key each day
     if (i === 2) break;
     await text(page, `${i + 1} of 3 keys`).waitFor();
     await button(page, 'Back to Today').click();
-    await text(page, 'Done for today.').waitFor();
+    await text(page, "Done for today. Today's key").waitFor();
+    assert.equal(await page.getByText('About 10 minutes').count(), 0);
     const { shapes, filledKeys } = await saved(page);
     assert.equal(filledKeys.length, i + 1);
     assert.equal(shapes.minor.exercises.inASong.cleanKeys.length, i + 1);
@@ -213,7 +219,7 @@ test('a shape is mastered in three keys on three dates, and fills a key each day
 
   // The next day starts the next shape, and a miss takes nothing back.
   page = await openOn(context, site, '2026-03-04');
-  assert.equal((await parts(page))[1], 'Then, new shape / Major pentatonic / Showing first');
+  assert.equal((await parts(page))[1], 'Then, new shape / Major pentatonic / See it first');
   await start(page);
   await playGoes(page, 1, 'Not yet');
   await text(page, 'Still mastered').waitFor();
@@ -250,8 +256,8 @@ test('changing key and shape, before a practice and part-way through', async (si
   await text(page, 'The Major scale is in every practice.').waitFor();
   await page.getByRole('button', { name: /^Blues scale, Not started/ }).click();
   assert.deepEqual(await parts(page), [
-    'First / Major scale / 0 of 12 keys filled',
-    'Then, new shape / Blues scale / Showing first',
+    "First / Major scale / Warm up in today's key",
+    'Then, new shape / Blues scale / See it first',
     'Last / In a song / Both shapes together',
   ]);
   await start(page);
@@ -304,7 +310,7 @@ test('a stalled shape: ignore it, stay, or swap', async (site, browser) => {
   const next = await openOn(context, site, addDays(today, 1));
   await asks(next).waitFor();
   await button(next, 'Try Major pentatonic').click();
-  assert.match((await parts(next))[1], /Major pentatonic \/ Showing first/);
+  assert.match((await parts(next))[1], /Major pentatonic \/ See it first/);
   assert.equal(await asks(next).count(), 0);
   const swapped = await saved(next);
   assert.equal(swapped.chosenShape, 'pentatonic');
@@ -389,6 +395,93 @@ test('Sits on the 6 comes once before the first go, and again from its buttons',
   await button(page, 'Finish here').click();
   await button(page, 'Carry on').click();
   await text(page, 'Get set').waitFor();
+  await context.close();
+
+  // On a return visit the words still come once, but the shape isn't new.
+  const known = chooseKey(c, chooseShape(c, withMastered(explained, 'minor'), today, 'minor'), today, 'Eb');
+  const visit = await seasoned(browser, site.url, {}, { ...known, practice: { ...known.practice, goes: p.practice.goes } });
+  const back = await openOn(visit, site);
+  await start(back);
+  await button(back, "I'm ready").waitFor();
+  await back.getByText('Here, "Key of E flat" always means E flat is the 1.').waitFor();
+  assert.equal(await text(back, 'New shape').count(), 0);
+  return visit;
+});
+
+test('In a song says which root to play, on every phone', async (site, browser) => {
+  const contexts = [];
+  const FIVE_SIX = ['5 chord: play the high 5.', '6 chord: play the high 6.'];
+  const cases = [
+    ['pentatonic', 'A', FIVE_SIX, ['1', '6', '2', '5'], ['1', 'high 6', '2', 'high 5']],
+    ['majorFromTwo', 'C', ['2 chord: play the low 2.'], ['2', '4', '1', '5'], ['low 2', '4', '1', '5']],
+    ['minorFromThree', 'C', ['3 chord: play the low 3.'], ['6', '4', '2', '3'], ['6', '4', '2', 'low 3']],
+    ['blues', 'A', [], ['6', '2', '6', '3'], ['low 6', '2', 'low 6', '3']],
+  ];
+  const check = async ([viewport, showing]) => {
+    for (const [shape, pattern, lines, chords, roots] of cases) {
+      let p = chooseShape(c, chooseKey(c, settled(), today, 'Gb'), today, shape);
+      const go = (shape, exercise) => ({ shape, key: 'Gb', exercise, cleanKey: false });
+      const goes = ['major', shape].flatMap((s) => [go(s, 'anyStart'), go(s, 'anyOrder'), go(s, 'anyOrder')]);
+      p = { ...p, practice: { ...p.practice, goes: [...goes, go('major', 'inASong')] } };
+      p = { ...p, shapes: { ...p.shapes, [shape]: { showing, pattern, keys: { Gb: 1 }, masteredBefore: false, exercises: {} } } };
+      const context = await seasoned(browser, site.url, { viewport, speed: 25 }, p);
+      contexts.push(context);
+      const page = await openOn(context, site);
+      await start(page);
+      // All read at once, as the fast clock soon moves on.
+      const getSet = await page.waitForFunction(
+        () => {
+          const s = document.querySelector('.screen');
+          if (!s.querySelector('.get-set')) return null;
+          return {
+            said: [...s.querySelectorAll('.roots span')].map((e) => e.textContent.trim()),
+            over: [s.scrollHeight - s.clientHeight, s.scrollWidth - s.clientWidth],
+            neck: s.querySelector('.neck').clientHeight,
+          };
+        },
+        null,
+        { polling: 'raf' },
+      );
+      const { said, over, neck } = await getSet.jsonValue();
+      const where = `${shape}, ${showing ? 'showing' : 'hidden'}, at ${viewport.width} x ${viewport.height}`;
+      assert.deepEqual(said, lines, where);
+      assert.deepEqual(over, [0, 0], where);
+      assert.ok(neck >= (showing ? 140 : 115), `the neck is ${neck} high for ${where}`);
+      await playGo(page);
+      const steps = await page.locator('.called .step').evaluateAll((all) =>
+        all.map((step) => [...step.querySelectorAll('[role=img]')].map((e) => e.getAttribute('aria-label'))),
+      );
+      assert.deepEqual(steps.map((step) => step.slice(0, 2)), chords.map((chord, i) => [`${chord} chord`, `note ${roots[i]}`]), where);
+      assert.ok(steps.every((step) => step.length === 4), 'then the two walk notes');
+    }
+  };
+  await Promise.all([IPHONE, MINI_IPHONE, SMALL_IPHONE].flatMap((phone) => [[phone, true], [phone, false]]).map(check));
+  return { errors: contexts.flatMap((context) => context.errors) };
+});
+
+test('results that do not load can be tried again from Progress', async (site, browser) => {
+  const context = await phone(browser);
+  await seed(context, site.url, { version: 1, progress: { broken: true } });
+  const page = await openOn(context, site);
+  await button(page, 'Progress').click();
+  await button(page, 'Try again').click();
+  await text(page, "Your results didn't load.").waitFor();
+  assert.equal(await page.locator('.shape-row').count(), 0);
+  await page.evaluate(
+    (record) =>
+      new Promise((resolve) => {
+        const open = indexedDB.open('lowdown', 1);
+        open.onsuccess = () => {
+          const tx = open.result.transaction('saved', 'readwrite');
+          tx.objectStore('saved').put(record, 'progress');
+          tx.oncomplete = () => (open.result.close(), resolve());
+        };
+      }),
+    toSaved(settled()),
+  );
+  await button(page, 'Try again').click();
+  await page.locator('.shape-row').first().waitFor();
+  assert.equal(await text(page, "Your results didn't load.").count(), 0);
   return context;
 });
 
@@ -486,6 +579,8 @@ for (const [name, file] of Object.entries(RELEASES))
     const date = addDays(record.progress.lastPractised, 1);
     let page = await openOn(context, site, date);
     await heading(page, "What's changed").waitFor();
+    await text(page, c.howThisWorks.day).waitFor();
+    await text(page, "Everything you've earned came with you.").waitFor();
     assert.deepEqual(await savedRecord(page), JSON.parse(JSON.stringify(toSaved(wanted))));
     assert.deepEqual(await keptCopies(page), [record], 'the old record is kept as it was');
     // Closed before Got it, it comes back.
@@ -503,7 +598,12 @@ for (const [name, file] of Object.entries(RELEASES))
     const state = name === 'first' ? '7 of 9 done' : 'Yours, in every key';
     await page.getByRole('button', { name: new RegExp(`^Major scale, ${state}`) }).click();
     await text(page, 'Any order').waitFor();
-    if (name === 'second') assert.equal(await page.getByRole('img', { name: /^3 of 3 keys/ }).count(), 3);
+    if (name === 'second') {
+      assert.equal(await page.getByRole('img', { name: /^3 of 3 keys/ }).count(), 3);
+      // Every solid mark has a key or a tick in it.
+      const empty = (marks) => marks.filter((mark) => !mark.textContent && !mark.querySelector('svg')).length;
+      assert.equal(await page.locator('.key-marks .on').evaluateAll(empty), 0);
+    }
     assert.doesNotMatch(await body(), OLD_NAMES);
     await button(page, 'Progress').click();
     await button(page, 'Today').click();
@@ -571,7 +671,7 @@ test('showing the shape at any point stops a go counting', async (site, browser)
   assert.equal(await page.locator('.neck').count(), 0);
   await heading(page, 'How was that?').waitFor();
   await answer(page, 'Clean');
-  await text(page, 'Now hide it.').waitFor();
+  await text(page, 'Next time, hidden.').waitFor();
   assert.deepEqual((await saved(page)).shapes.major.exercises.anyStart, {
     nextTempo: 100,
     nearlies: 0,
@@ -603,7 +703,14 @@ test('backup, then restore on a clean phone', async (site, browser) => {
   await button(clean, 'Progress').click();
   const picker = clean.locator('input[type=file]');
   await picker.setInputFiles({ name: 'photo.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') });
-  await text(clean, "That isn't a lowdown backup. Nothing changed.").waitFor();
+  const wrong = text(clean, "That isn't a lowdown backup. Nothing changed.");
+  await wrong.waitFor();
+  // The message and both buttons are clear of the tabs.
+  const tabs = await clean.locator('.nav').boundingBox();
+  for (const part of [wrong, button(clean, 'Save backup'), button(clean, 'Restore')]) {
+    const { y, height } = await part.boundingBox();
+    assert.ok(y > 47 && y + height <= tabs.y, `${y} to ${y + height}, with the tabs at ${tabs.y}`);
+  }
   const upload = { name: 'b.json', mimeType: 'application/json', buffer };
   await picker.setInputFiles(upload);
   await button(clean, "Keep what's here").click();
@@ -643,7 +750,7 @@ test('a full practice with the network off, from a cold open', async (site, brow
   await text(page, '8 goes. Key of G.').waitFor();
   assert.ok(await page.evaluate(() => document.fonts.check('700 40px DynaPuff') && document.fonts.check('18px Outfit')));
   await page.reload();
-  await text(page, 'Done for today.').waitFor();
+  await text(page, "Done for today. Today's key").waitFor();
   return context;
 });
 
@@ -1034,6 +1141,9 @@ test('a first release backup restores, and does not bring How this works back', 
   await page.locator('input[type=file]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer });
   await button(page, 'Replace').click();
   await heading(page, "What's changed").waitFor();
+  await text(page, c.howThisWorks.day).waitFor();
+  await text(page, 'Your progress is back.').waitFor();
+  assert.equal(await page.getByText("Everything you've earned").count(), 0);
   await settle(page);
   await button(page, 'Got it').click();
   // How this works belongs to the player, so an old file doesn't bring it back.

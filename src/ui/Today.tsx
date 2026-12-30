@@ -9,7 +9,7 @@ import type { BoxId } from '../data/types.ts';
 import { getOfflineState, subscribeOffline } from '../pwa/offline.ts';
 import { PlaySign, Wordmark } from './art.tsx';
 import { Glyph, keep, Nav, NineMarks, OnTheSix, type Tab } from './parts.tsx';
-import { useBackup } from './useBackup.tsx';
+import { NotLoaded, useBackup } from './useBackup.tsx';
 import type { ProgressStore } from './useProgress.ts';
 
 interface TodayProps {
@@ -32,7 +32,8 @@ export function Today({ store, onStart, onHow, onSix, onChange, onTab }: TodayPr
   const label = updateReady
     ? 'New version ready. It loads next time you open.'
     : labelFor(curriculum, p, practice, date);
-  const start = isDone(curriculum, p, practice) ? 'Go again' : practice.goes.length > 0 ? 'Carry on' : 'Start';
+  const done = isDone(curriculum, p, practice);
+  const start = done ? 'Go again' : practice.goes.length > 0 ? 'Carry on' : 'Start';
 
   return (
     <main className="screen light">
@@ -46,16 +47,16 @@ export function Today({ store, onStart, onHow, onSix, onChange, onTab }: TodayPr
         <header>
           <p>{label}</p>
           <h1 className="d">{keyWithId(curriculum, practice.key).name}</h1>
-          <p>About 10 minutes</p>
+          {!done && <p>About 10 minutes</p>}
         </header>
         <ol className="parts">
-          {rowsFor(curriculum, p, practice).map(({ part, when, name, line, box, shape, onTheSix }) => (
+          {rowsFor(curriculum, p, practice).map(({ part, when, name, line, box, shape, onTheSix, marked }) => (
             <li key={part}>
               <Glyph shape={shape} />
               <div>
                 <p>
                   <small>{when}</small>
-                  {shape && <NineMarks p={p} shape={shape} inLine />}
+                  {shape && marked && <NineMarks p={p} shape={shape} inLine />}
                 </p>
                 <b className="d">{name}</b>
                 <p>
@@ -73,17 +74,7 @@ export function Today({ store, onStart, onHow, onSix, onChange, onTab }: TodayPr
       </section>
       {backup.panel}
       {backup.asking ? null : unreadable ? (
-        <section className="tile purple told-tile" role="alert">
-          <p>Your results didn't load.</p>
-          <div className="pair">
-            <button className="btn2" onClick={() => void store.reload()}>
-              Try again
-            </button>
-            <button className="btn2" onClick={backup.choose}>
-              Restore a backup
-            </button>
-          </div>
-        </section>
+        <NotLoaded store={store} onRestore={backup.choose} />
       ) : stall ? (
         <section className="tile purple told-tile" role="status">
           <p>

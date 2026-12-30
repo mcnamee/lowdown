@@ -1,4 +1,4 @@
-import type { BoxId, Curriculum, ShapeId } from '../data/types.ts';
+import type { BoxId, Curriculum, KeyId, ShapeId } from '../data/types.ts';
 import { getShape, keyWithId, sitsOnTheSix } from '../music/neck.ts';
 import { boxFor, isDone, keyFor, nextInPart, partsOf, type NextGo } from './practice.ts';
 import { hasNewFingers, isMastered, isPlayed, isShowing, marksDone } from './rules.ts';
@@ -15,6 +15,8 @@ export interface Row {
   shape: ShapeId | null;
   box: BoxId | null;
   onTheSix: boolean;
+  /** Its nine marks show from the first one earned. */
+  marked: boolean;
 }
 
 export function rowsFor(c: Curriculum, p: Progress, practice: Practice): Row[] {
@@ -23,6 +25,7 @@ export function rowsFor(c: Curriculum, p: Progress, practice: Practice): Row[] {
   const started = goes.length > 0;
   const upNext = partsOf(practice).find((part) => nextInPart(c, p, practice, part));
   const moved = keyFor(c, p, practice, shape) !== practice.key;
+  const keyLine = (key: KeyId) => `Key of ${keyWithId(c, key).name}`;
 
   return partsOf(practice).map((part, i): Row => {
     const when =
@@ -36,10 +39,12 @@ export function rowsFor(c: Curriculum, p: Progress, practice: Practice): Row[] {
         part,
         when,
         name: 'In a song',
-        line: moved ? 'Each in its own key' : 'Both shapes together',
+        // In the order they are played.
+        line: moved ? `${keyLine(practice.key)}, then ${keyWithId(c, keyFor(c, p, practice, shape)).name}` : 'Both shapes together',
         shape: null,
         box: null,
         onTheSix: false,
+        marked: false,
       };
     const own = part === 'main' ? c.mainShape : shape;
     const box = boxFor(c, p, practice, own);
@@ -49,17 +54,24 @@ export function rowsFor(c: Curriculum, p: Progress, practice: Practice): Row[] {
       name: getShape(c, box).name,
       box,
       onTheSix: sitsOnTheSix(getShape(c, box)),
+      marked: isMastered(c, p, own) || marksDone(c, p, own) > 0,
     };
-    if (part === 'main') return { ...row, when, line: hasNewFingers(c, p, box) ? 'Open strings' : keysFilled(c, p) };
+    if (part === 'main') return { ...row, when, line: mainLine() };
     const kind = visit ? 'back to' : 'new shape';
     return { ...row, when: when === 'Done' ? when : `${when}, ${kind}`, line: shapeLine() };
 
+    function mainLine(): string {
+      if (hasNewFingers(c, p, box)) return 'Open strings';
+      // Once it is played, there is nothing left to warm up.
+      return p.filledKeys.length === 0 && when !== 'Done' ? "Warm up in today's key" : keysFilled(c, p);
+    }
+
     function shapeLine(): string {
-      if (moved) return `Key of ${keyWithId(c, keyFor(c, p, practice, shape)).name}`;
+      if (moved) return keyLine(keyFor(c, p, practice, shape));
       if (hasNewFingers(c, p, box)) return 'Open strings';
       if (visit) return 'Keep it fresh.';
       if (isMastered(c, p, shape)) return 'Yours, in every key';
-      if (!isPlayed(p, shape) && isShowing(c, p, shape)) return 'Showing first';
+      if (!isPlayed(p, shape) && isShowing(c, p, shape)) return 'See it first';
       return marks(c, p, shape);
     }
   });
@@ -76,7 +88,7 @@ export const marks = (c: Curriculum, p: Progress, shape: ShapeId): string =>
 
 /** The small line above today's key. */
 export function labelFor(c: Curriculum, p: Progress, practice: Practice, date: LocalDate): string {
-  if (isDone(c, p, practice)) return 'Done for today.';
+  if (isDone(c, p, practice)) return "Done for today. Today's key";
   if (c.shapes.every(({ id }) => isMastered(c, p, id))) return 'All six are yours. Keep them sharp.';
   if (p.lastPractised && daysBetween(p.lastPractised, date) >= 7) return "Good to see you. Today's key";
   return "Today's key";

@@ -44,6 +44,7 @@ const upTo = (shape, key, exercise) => (p) => {
   throw new Error(`${shape} ${exercise} never comes up`);
 };
 const hasBeenPlayedIn = (shape, key) => (p) => ({ ...p, shapes: { ...p.shapes, [shape]: { ...p.shapes[shape], keys: { ...p.shapes[shape].keys, [key]: 1 } } } });
+const pattern = (shape, id) => (p) => ({ ...p, shapes: { ...p.shapes, [shape]: { ...p.shapes[shape], pattern: id } } });
 const filled = (...keys) => (p) => ({ ...p, filledKeys: keys });
 
 const never = noProgress();
@@ -144,6 +145,7 @@ await shoot('02-today', all(months, inKey('Eb')));
 await shoot('02-today-first-use', never);
 await shoot('02-today-first-day-of-a-shape', all(fresh, inKey('Gb')));
 await shoot('02-today-moved-off-open-strings', fresh);
+await shoot('02-today-longest-pair-of-keys', all(fresh, inKey('Eb'), (p) => ({ ...p, chosenShape: 'majorFromTwo', practice: { ...p.practice, shape: 'majorFromTwo', pickedKey: false } })));
 await shoot('02-today-open-strings', all(fresh, inKey('F'), onShape('minorFromThree')));
 await shoot('02-today-new-shape-open-strings', all(fresh, inKey('G')));
 await shoot('02-today-return-visit', all(withMastered(fresh, 'major', 'majorFromTwo'), filled('G', 'D', 'A'), rested(), inKey('Bb'), onShape('majorFromTwo')));
@@ -163,6 +165,9 @@ await shoot('03-whats-changed', read('version-2'));
 await shoot('03-today-after-the-update', read('version-2'), async (p) => { await settle(p); await button(p, 'Got it').click(); });
 await shoot('03-progress-after-the-update', read('version-2'), async (p) => { await settle(p); await button(p, 'Got it').click(); await tab(p); });
 await shoot('03-one-shape-after-the-update', read('version-2'), async (p) => { await settle(p); await button(p, 'Got it').click(); await open('Minor scale')(p); });
+
+const oldFile = async (p) => { await tab(p); await pickFile(p, JSON.stringify({ app: 'lowdown', savedAt: new Date().toISOString(), ...read('version-2') })); await button(p, 'Replace').click(); };
+await shoot('03-whats-changed-after-a-restore', null, oldFile);
 
 await shoot('04-change-key', all(months, inKey('Eb')), (p) => button(p, 'Change key').click());
 await shoot('04-change-shape', all(months, inKey('Eb')), (p) => button(p, 'Change shape').click());
@@ -184,6 +189,7 @@ await shoot('06-one-shape-below-target', all(fresh, tempo('pentatonic', 'anyStar
 
 await shoot('07-sits-on-the-6-first', all(fresh, (p) => ({ ...p, explained: EXERCISES }), upTo('minor', 'Gb', 'anyStart')), start);
 await shoot('07-sits-on-the-6-first-minor-from-the-3', all(fresh, (p) => ({ ...p, explained: EXERCISES }), upTo('minorFromThree', 'Gb', 'anyStart')), start);
+await shoot('07-sits-on-the-6-return-visit', all(withMastered(fresh, 'minor'), rested(), (p) => ({ ...p, explained: EXERCISES }), upTo('minor', 'Gb', 'anyStart')), start);
 await shoot('07-sits-on-the-6-first-blues', all(fresh, (p) => ({ ...p, explained: EXERCISES }), upTo('blues', 'Gb', 'anyStart')), start);
 await shoot('07-sits-on-the-6-from-today', all(months, inKey('Eb')), (p) => button(p, 'Sits on the 6').click());
 await shoot('07-sits-on-the-6-from-one-shape', months, async (p) => { await open('Blues scale')(p); await button(p, 'Sits on the 6').click(); });
@@ -191,6 +197,10 @@ await shoot('07-sits-on-the-6-from-one-shape', months, async (p) => { await open
 await shoot('08-get-set-any-start', null, start);
 await shoot('08-get-set-any-order-count-in', all(fresh, upTo('major', 'G', 'anyOrder'), tempo('major', 'anyOrder', 90)), async (p) => { await start(p); await p.locator('.count.big span.on', { hasText: '2' }).waitFor(); }, live);
 await shoot('08-get-set-major-pentatonic-g-flat', all(fresh, upTo('pentatonic', 'Gb', 'inASong'), tempo('pentatonic', 'inASong', 100)), start);
+await shoot('08-get-set-major-pentatonic-hidden', all(fresh, upTo('pentatonic', 'Gb', 'inASong'), tempo('pentatonic', 'inASong', 100), showing('pentatonic', false)), start);
+for (const [name, shape] of [['major-from-the-2', 'majorFromTwo'], ['minor-from-the-3', 'minorFromThree']])
+  for (const on of [true, false])
+    await shoot(`08-get-set-${name}-song-c-${on ? 'showing' : 'hidden'}`, all(fresh, upTo(shape, 'Gb', 'inASong'), tempo(shape, 'inASong', 100), showing(shape, on), pattern(shape, 'C')), start);
 await shoot('08-get-set-minor-from-the-3-g-flat', all(fresh, upTo('minorFromThree', 'Gb', 'inASong')), start);
 await shoot('08-get-set-sits-on-the-6-hidden', all(fresh, upTo('minor', 'Eb', 'anyStart'), showing('minor', false)), start);
 await shoot('08-get-set-minor-from-the-3-hidden', all(fresh, upTo('minorFromThree', 'D', 'anyOrder'), showing('minorFromThree', false), hasBeenPlayedIn('minorFromThree', 'D')), start);
@@ -243,6 +253,10 @@ await said('below-target', null, 'clean');
 await said('now-hide-it', game('minor', 'A', 'anyStart', 70, true), 'clean');
 await said('nearly', null, 'nearly');
 await said('not-yet', game('minorFromThree', 'Gb', 'anyOrder', 80, false), 'notYet');
+await said('not-yet-other-next', null, 'notYet');
+await said('not-yet-practice-over', game('minor', 'Eb', 'inASong', 80, false), 'notYet');
+await said('not-yet-at-50-showing', game('minor', 'Eb', 'inASong', 50, true), 'notYet');
+await said('next-time-hidden', game('minor', 'Eb', 'inASong', 70, true), 'clean');
 await said('not-yet-at-50', game('minorFromThree', 'Gb', 'anyOrder', 50, false), 'notYet');
 await said('return-visit', all(withMastered(fresh, 'majorFromTwo'), rested(), upTo('majorFromTwo', 'Gb', 'anyOrder')), 'notYet');
 await said('practice-over', game('minor', 'Eb', 'inASong', 100, false), 'nearly');
