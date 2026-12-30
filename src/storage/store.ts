@@ -1,5 +1,5 @@
 import { noProgress, type Progress } from '../progress/types.ts';
-import { isOld, readSaved, toSaved } from './schema.ts';
+import { isNewerError, isOld, readSaved, refuseNewer, toSaved } from './schema.ts';
 
 const DB = 'lowdown';
 const STORE = 'saved';
@@ -19,6 +19,9 @@ function open(): Promise<IDBDatabase> {
  * Reads the saved record and lets `work` change the store, all in one transaction. Resolves only
  * once the phone confirms the write. Opens the database each time, because iOS can drop an open
  * connection while the app is in the background.
+ *
+ * Every read and write comes through here, so this is where a record from a newer version is refused.
+ * An old page can be left open after the app updates, and it must never save over newer results.
  */
 async function withSaved<T>(mode: IDBTransactionMode, work: (raw: unknown, store: IDBObjectStore) => T): Promise<T> {
   const db = await open();
@@ -31,6 +34,7 @@ async function withSaved<T>(mode: IDBTransactionMode, work: (raw: unknown, store
       let error: unknown;
       read.onsuccess = () => {
         try {
+          refuseNewer(read.result);
           outcome = { value: work(read.result, store) };
         } catch (thrown) {
           error = thrown;
@@ -64,7 +68,11 @@ export async function loadProgress(): Promise<Progress> {
   if (!old) return progress;
   // Convert once, on the first open. If the phone can't save it now, the old record is still there to
   // read again next time, and the next save converts it.
-  return updateProgress((converted) => converted).catch(() => progress);
+  return updateProgress((converted) => converted).catch((error) => {
+    // A newer version got there first.
+    if (isNewerError(error)) throw error;
+    return progress;
+  });
 }
 
 /**
@@ -98,7 +106,7 @@ export const replaceProgress = (progress: Progress): Promise<Progress> =>
     return progress;
   });
 
-/** For when saved data can't be read and the player starts anyway. The old data is kept to one side. */
+/** For when saved data is damaged and the player starts anyway. The old data is kept to one side. */
 export const setAsideAndStartFresh = (now?: Date): Promise<Progress> =>
   withSaved('readwrite', (raw, store) => {
     if (raw !== undefined) store.put(raw, setAsideName(now));

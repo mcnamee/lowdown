@@ -53,6 +53,19 @@ export function migrate(saved: unknown, steps = migrations, current = CURRENT_VE
   return data;
 }
 
+const isNewer = (saved: unknown): boolean => {
+  const version = (saved as Partial<Saved> | null | undefined)?.version;
+  return typeof version === 'number' && version > CURRENT_VERSION;
+};
+
+/** Throws if saved data is from a newer version of the app, which this one must never write over. */
+export function refuseNewer(saved: unknown): void {
+  if (isNewer(saved)) throw new UnreadableError('newer', 'Saved by a newer version of the app');
+}
+
+/** Whether this is the refusal to touch data from a newer version. */
+export const isNewerError = (error: unknown): boolean => error instanceof UnreadableError && error.reason === 'newer';
+
 /** Whether saved data is from an older version of the app. */
 export const isOld = (saved: unknown): boolean => (saved as Saved).version < CURRENT_VERSION;
 

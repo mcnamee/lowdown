@@ -6,7 +6,7 @@ import { goIn, playDay, settled, withMastered } from '../src/progress/play.testi
 import { chooseKey, chooseShape, nextGo, startPractice } from '../src/progress/practice.ts';
 import { setShowing } from '../src/progress/rules.ts';
 import { addDays, localDate, noProgress } from '../src/progress/types.ts';
-import { toSaved } from '../src/storage/schema.ts';
+import { CURRENT_VERSION, toSaved } from '../src/storage/schema.ts';
 import { button, IPHONE, launch, MINI_IPHONE, phone, picture, seed, serve, settle, SMALL_IPHONE, throughHow, turn } from './harness.mjs';
 
 const folder = process.argv[2] ?? 'screens';
@@ -137,6 +137,8 @@ const finish = async (page, result) => {
   if (result) await page.locator('.rate').nth(['clean', 'nearly', 'notYet'].indexOf(result)).click();
 };
 const live = { settle: 0 };
+/** What a newer version of the app would leave behind. */
+const newer = { version: CURRENT_VERSION + 1, progress: {} };
 
 await shoot('01-install', null, (p) => p.getByText('Ready for flight mode.').waitFor(), { installed: false });
 await shoot('01-install-not-iphone-safari', null, (p) => p.getByText('Ready for flight mode.').waitFor(), { installed: false, userAgent: 'Mozilla/5.0 (Macintosh) Chrome/140 Safari/537.36' });
@@ -158,6 +160,7 @@ await shoot('02-today-stalled', all(stuck(months), inKey('Gb')));
 await shoot('02-today-stalled-first-day-words', stuck(fresh));
 await shoot('02-today-stalled-last-shape', all(stuck(all(withMastered(fresh, ...SHAPES.filter((s) => s !== 'minorFromThree')), showing('minorFromThree', false)), 9), (p) => ({ ...p, practiceDays: 11 }), inKey('Db')));
 await shoot('02-today-results-not-loaded', { version: 1, progress: { broken: true } });
+await shoot('02-today-old-page', newer);
 await shoot('02-today-restore-question', { version: 1, progress: { broken: true } }, restoring);
 await shoot('02-today-wrong-file', { version: 1, progress: { broken: true } }, (p) => pickFile(p, 'no'));
 
@@ -179,6 +182,7 @@ await shoot('05-progress-first-use', never, tab);
 await shoot('05-progress-all-six', allSix, tab);
 await shoot('05-progress-ring-full', allSix, async (p) => { await tab(p); await toEnd(p); });
 await shoot('05-progress-not-loaded', { version: 1, progress: { broken: true } }, tab);
+await shoot('05-progress-old-page', newer, tab);
 await shoot('05-progress-restore-question', null, async (p) => { await tab(p); await restoring(p); });
 await shoot('05-progress-wrong-file', null, async (p) => { await tab(p); await pickFile(p, 'no'); });
 
@@ -238,6 +242,18 @@ await shoot('11-result-in-a-song', game('pentatonic', 'Gb', 'inASong', 80, false
 await shoot('11-result-save-failed', null, async (p) => {
   await finish(p);
   await p.evaluate(() => { IDBObjectStore.prototype.put = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
+  await p.locator('.rate').first().click();
+}, quick);
+await shoot('11-result-old-page', null, async (p) => {
+  await finish(p);
+  await p.evaluate((newer) => new Promise((resolve) => {
+    const open = indexedDB.open('lowdown', 1);
+    open.onsuccess = () => {
+      const tx = open.result.transaction('saved', 'readwrite');
+      tx.objectStore('saved').put(newer, 'progress');
+      tx.oncomplete = () => (open.result.close(), resolve());
+    };
+  }), newer);
   await p.locator('.rate').first().click();
 }, quick);
 

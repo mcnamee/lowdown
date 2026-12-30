@@ -6,7 +6,7 @@ import { isMastered } from '../progress/rules.ts';
 import { localDate } from '../progress/types.ts';
 import { KeyRing } from './KeyRing.tsx';
 import { Nav, ShapeRow, type Tab } from './parts.tsx';
-import { NotLoaded, useBackup } from './useBackup.tsx';
+import { NotLoaded, notLoaded, useBackup } from './useBackup.tsx';
 import type { ProgressStore } from './useProgress.ts';
 
 interface YourProgressProps {
@@ -20,7 +20,7 @@ export function YourProgress({ store, onOpen, onTab }: YourProgressProps) {
   const backup = useBackup(store);
   const today = todaysPractice(curriculum, p, localDate());
   const allYours = curriculum.shapes.every(({ id }) => isMastered(curriculum, p, id));
-  const unreadable = status === 'unreadable';
+  const unreadable = notLoaded(store);
   const { targetTempo } = getExercise(curriculum, curriculum.fillsKey);
 
   return (

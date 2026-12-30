@@ -56,6 +56,9 @@ Any change to `Progress` in `src/progress/types.ts` needs a new version. The ste
 
 - An old record is converted once, when the app first opens. The new record and an untouched copy of the old one, named `version-<n>-<date>`, are written in one step. If that fails, nothing is written, the app works from the converted results, and it tries again at the next save or open.
 - If an old record can't be converted, it isn't touched. The app says the results didn't load.
+- A record from a newer version is never read, moved or written over. This happens when a page stays open while another one updates the app. `withSaved` in `store.ts` refuses it for every read and write, so go through that. The page says to close lowdown and open it again, and offers nothing that saves.
+- So don't go back to a release from before a version change once the change is live. It would refuse every phone that had already converted. Fix forward instead.
+- A record that is damaged, not newer, is moved to `set-aside-<date>` when the player saves a result anyway, or restores a backup.
 - The conversion to version 3 is in `versionTwo.ts`, with its own copy of what version 2 looked like. Don't edit it when the app changes. Its rules are in `docs/curriculum/v2.md`.
 - Never edit the files in `src/storage/fixtures/`. The old releases' own code wrote them, so they stand for a real phone. Add new ones at each new version.
 - Backups are converted the same way as saved records.

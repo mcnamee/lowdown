@@ -10,7 +10,7 @@ import { makeBackup, readBackup } from './backup.ts';
 // Weeks of practice, written by the two live versions themselves. Never edit these.
 import lastOfOne from './fixtures/version-1.json';
 import lastOfTwo from './fixtures/version-2.json';
-import { migrate, readSaved, toSaved, UnreadableError } from './schema.ts';
+import { CURRENT_VERSION, migrate, readSaved, toSaved, UnreadableError } from './schema.ts';
 import { loadProgress, replaceProgress, setAsideAndStartFresh, updateProgress } from './store.ts';
 
 const clean = (date: string, box: BoxId = 'major:G') => (p: Progress) => {
@@ -319,6 +319,36 @@ describe('the store', () => {
     await setAsideAndStartFresh(new Date('2026-03-01T00:00:00Z'));
     expect(await loadProgress()).toEqual(noProgress());
     expect(await raw('set-aside-2026-03-01T00:00:00.000Z')).toEqual(bad);
+  });
+  it.each<[string, () => Promise<unknown>]>([
+    ['opening', loadProgress],
+    ['a save or a choice', () => updateProgress(clean('2026-12-01'))],
+    ['a restore', () => replaceProgress(some)],
+    ['starting fresh', () => setAsideAndStartFresh()],
+  ])('%s leaves a record from a newer version untouched', async (_, act) => {
+    // Once with something this version can read, and once with something it can't.
+    for (const progress of [some, { licks: 'all of them' }]) {
+      const newer = { version: CURRENT_VERSION + 1, progress };
+      await raw('progress', newer);
+      await expect(act()).rejects.toMatchObject({ name: 'UnreadableError', reason: 'newer' });
+      expect(await raw('progress')).toEqual(newer);
+      expect(await raw(null)).toEqual(['progress']);
+    }
+  });
+  it('a newer version that saves during the conversion wins', async () => {
+    await raw('progress', lastOfTwo);
+    const newer = { version: CURRENT_VERSION + 1, progress: {} };
+    const get = IDBObjectStore.prototype.get;
+    let reads = 0;
+    const between = vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (this: IDBObjectStore, key) {
+      // The second read is the conversion's own. By then the other page has saved.
+      if (++reads === 2) this.put(newer, 'progress');
+      return get.call(this, key);
+    });
+    await expect(loadProgress()).rejects.toMatchObject({ reason: 'newer' });
+    between.mockRestore();
+    expect(reads).toBe(2);
+    expect(await raw(null)).toEqual(['progress']);
   });
   it('keeps what was there before a restore', async () => {
     await replaceProgress(some);

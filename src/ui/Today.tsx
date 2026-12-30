@@ -9,7 +9,7 @@ import type { BoxId } from '../data/types.ts';
 import { getOfflineState, subscribeOffline } from '../pwa/offline.ts';
 import { PlaySign, Wordmark } from './art.tsx';
 import { Glyph, keep, Nav, NineMarks, OnTheSix, type Tab } from './parts.tsx';
-import { NotLoaded, useBackup } from './useBackup.tsx';
+import { NotLoaded, notLoaded, useBackup } from './useBackup.tsx';
 import type { ProgressStore } from './useProgress.ts';
 
 interface TodayProps {
@@ -28,7 +28,7 @@ export function Today({ store, onStart, onHow, onSix, onChange, onTab }: TodayPr
   const date = localDate();
   const practice = todaysPractice(curriculum, p, date);
   const stall = status === 'ready' ? stalled(curriculum, p, date) : null;
-  const unreadable = status === 'unreadable';
+  const unreadable = notLoaded(store);
   const label = updateReady
     ? 'New version ready. It loads next time you open.'
     : labelFor(curriculum, p, practice, date);
@@ -67,7 +67,7 @@ export function Today({ store, onStart, onHow, onSix, onChange, onTab }: TodayPr
             </li>
           ))}
         </ol>
-        <button className="btn orange start" onClick={onStart} disabled={status === 'loading'}>
+        <button className="btn orange start" onClick={onStart} disabled={status === 'loading' || status === 'newer'}>
           <PlaySign />
           {start}
         </button>

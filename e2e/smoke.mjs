@@ -10,7 +10,7 @@ import { addDays, localDate, noProgress } from '../src/progress/types.ts';
 import { goIn, playDay, settled, withMastered } from '../src/progress/play.testing.ts';
 import { chooseKey, chooseShape, startPractice } from '../src/progress/practice.ts';
 import { explain } from '../src/progress/rules.ts';
-import { readSaved, toSaved } from '../src/storage/schema.ts';
+import { CURRENT_VERSION, readSaved, toSaved } from '../src/storage/schema.ts';
 import { launchImage, launchMedia, launchScreens } from '../launch-screens.ts';
 import {
   button,
@@ -469,15 +469,9 @@ test('In a song says which root to play, on every phone', async (site, browser) 
   return { errors: contexts.flatMap((context) => context.errors) };
 });
 
-test('results that do not load can be tried again from Progress', async (site, browser) => {
-  const context = await phone(browser);
-  await seed(context, site.url, { version: 1, progress: { broken: true } });
-  const page = await openOn(context, site);
-  await button(page, 'Progress').click();
-  await button(page, 'Try again').click();
-  await text(page, "Your results didn't load.").waitFor();
-  assert.equal(await page.locator('.shape-row').count(), 0);
-  await page.evaluate(
+/** Writes the saved record from a page that is already open, as another tab would. */
+const writeRecord = (page, record) =>
+  page.evaluate(
     (record) =>
       new Promise((resolve) => {
         const open = indexedDB.open('lowdown', 1);
@@ -487,8 +481,92 @@ test('results that do not load can be tried again from Progress', async (site, b
           tx.oncomplete = () => (open.result.close(), resolve());
         };
       }),
-    toSaved(settled()),
+    record,
   );
+/** The name of everything in the store. */
+const storedNames = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const open = indexedDB.open('lowdown', 1);
+        open.onsuccess = () => {
+          const get = open.result.transaction('saved').objectStore('saved').getAllKeys();
+          get.onsuccess = () => (open.result.close(), resolve(get.result));
+        };
+      }),
+  );
+
+// One test for each way an old page can write. Another tab has updated lowdown and saved in a newer format.
+const UPDATED = 'lowdown has been updated. Close it, then open it again.';
+const TOLD = `${UPDATED} Your saved results are safe.`;
+const newerRecord = { version: CURRENT_VERSION + 1, progress: { ...settled(), goCount: 500, licks: { first: 'learnt' } } };
+const toldOnToday = async (page) => {
+  await text(page, TOLD).waitFor();
+  assert.equal(await page.locator('.start').isDisabled(), true);
+};
+const oldTab = (name, { before, act, told = toldOnToday }) =>
+  test(`an old tab never saves over newer results: ${name}`, async (site, browser) => {
+    const context = await seasoned(browser, site.url, { speed: 60 });
+    const page = await openOn(context, site);
+    await before?.(page);
+    const other = await openOn(context, site);
+    await writeRecord(other, newerRecord);
+    await act(page);
+    await page.waitForTimeout(500);
+    assert.deepEqual(await savedRecord(other), newerRecord);
+    assert.deepEqual(await storedNames(other), ['progress'], 'nothing is moved or copied');
+    await told(page);
+    // Opened again before the new version is here, it still says so, and offers nothing that saves.
+    await page.reload();
+    await text(page, TOLD).waitFor();
+    assert.equal(await page.locator('.start').isDisabled(), true);
+    assert.equal(await button(page, 'Change key').count(), 0);
+    await button(page, 'Progress').click();
+    await text(page, TOLD).waitFor();
+    for (const name of ['Try again', 'Restore a backup', 'Restore', 'Save backup']) assert.equal(await button(page, name).count(), 0);
+    assert.deepEqual(await savedRecord(other), newerRecord);
+    return context;
+  });
+oldTab('a result', {
+  before: async (page) => {
+    await start(page);
+    await heading(page, 'How was that?').waitFor();
+  },
+  act: (page) => answer(page, 'Clean'),
+  told: async (page) => {
+    await text(page, `That didn't save. ${UPDATED}`).waitFor();
+    assert.equal(await button(page, 'Try again').count(), 0);
+    assert.equal(await page.locator('.rate').count(), 0);
+  },
+});
+// Told before the practice, not after playing it for nothing.
+oldTab('Start', { act: start });
+oldTab('a choice', {
+  before: (page) => button(page, 'Change key').click(),
+  act: (page) => page.getByRole('button', { name: /^G flat/ }).click(),
+});
+oldTab('a restore', {
+  before: async (page) => {
+    await button(page, 'Progress').click();
+    const buffer = Buffer.from(JSON.stringify({ app: 'lowdown', savedAt: new Date().toISOString(), ...toSaved(settled()) }));
+    await page.locator('input[type=file]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer });
+  },
+  act: (page) => button(page, 'Replace').click(),
+  told: async (page) => {
+    await text(page, TOLD).waitFor();
+    assert.equal(await page.getByText('Your phone may be full').count(), 0);
+  },
+});
+
+test('results that do not load can be tried again from Progress', async (site, browser) => {
+  const context = await phone(browser);
+  await seed(context, site.url, { version: 1, progress: { broken: true } });
+  const page = await openOn(context, site);
+  await button(page, 'Progress').click();
+  await button(page, 'Try again').click();
+  await text(page, "Your results didn't load.").waitFor();
+  assert.equal(await page.locator('.shape-row').count(), 0);
+  await writeRecord(page, toSaved(settled()));
   await button(page, 'Try again').click();
   await page.locator('.shape-row').first().waitFor();
   assert.equal(await text(page, "Your results didn't load.").count(), 0);

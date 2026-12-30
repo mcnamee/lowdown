@@ -38,6 +38,8 @@ export function App() {
   const [, redraw] = useState(0);
   const practising = session !== null;
   const loading = status === 'loading';
+  /** This page is from before an update, and can't save. */
+  const old = status === 'newer';
 
   // The splash is in the page itself. It goes in the same frame as the first real screen.
   useLayoutEffect(() => {
@@ -69,7 +71,7 @@ export function App() {
     if (stage === 'six')
       return <SitsOnTheSix box={go.box} first={!p.practice?.visit} done="I'm ready" onBack={controls.leave} onDone={controls.ready} />;
     if (stage === 'go') return <Practice session={session} controls={controls} onHow={onHow} />;
-    if (stage === 'result') return <Result session={session} controls={controls} />;
+    if (stage === 'result') return <Result session={session} controls={controls} old={old} />;
     if (summary?.won) return <Won session={session} controls={controls} progress={p} />;
     const { id: shape } = getShape(curriculum, go.box);
     return (
@@ -85,11 +87,11 @@ export function App() {
   if (status === 'ready' && p.hadOldNames && !p.explained.includes('newNames'))
     return <WhatsChanged restored={store.restored} onDone={() => change((p) => explain(p, 'newNames'))} />;
 
-  if (six) {
+  if (six && !old) {
     const close = () => setSix(null);
     return <SitsOnTheSix box={six} done={open ? 'Done' : 'Back to Today'} onBack={close} onDone={close} />;
   }
-  if (changing) {
+  if (changing && !old) {
     const back = () => setChanging(null);
     const pick = (choose: typeof chooseKey) => (id: string) => {
       change((p) => choose(curriculum, p, localDate(), id));
@@ -105,7 +107,7 @@ export function App() {
     setOpen(null);
     setTab(next);
   };
-  if (open)
+  if (open && !old)
     return (
       <OneShape
         store={store}

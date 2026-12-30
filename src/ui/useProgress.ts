@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { explain } from '../progress/rules.ts';
 import { noProgress, type Progress } from '../progress/types.ts';
-import { UnreadableError } from '../storage/schema.ts';
+import { isNewerError, UnreadableError } from '../storage/schema.ts';
 import { loadProgress, replaceProgress, setAsideAndStartFresh, updateProgress } from '../storage/store.ts';
 
 export type Change = (progress: Progress) => Progress;
 
 export interface ProgressStore {
   progress: Progress;
-  status: 'loading' | 'ready' | 'unreadable';
+  /**
+   * "newer" is a record from a newer version of the app: this page is old, and can save nothing until
+   * the player closes lowdown and opens it again.
+   */
+  status: 'loading' | 'ready' | 'unreadable' | 'newer';
   /** A backup was put in place since the app opened. */
   restored: boolean;
   reload(): Promise<void>;
@@ -31,49 +35,56 @@ export function useProgress(): ProgressStore {
     return next;
   }, []);
 
+  /** Passes on a failed write, after noting if it was refused because this page is old. */
+  const failed = useCallback((error: unknown): never => {
+    if (isNewerError(error)) setStatus('newer');
+    throw error;
+  }, []);
+
   const reload = useCallback(async () => {
     try {
       show(await loadProgress());
       setStatus('ready');
-    } catch {
-      setStatus('unreadable');
+    } catch (error) {
+      setStatus(isNewerError(error) ? 'newer' : 'unreadable');
     }
   }, [show]);
   useEffect(() => void reload(), [reload]);
 
   const change = useCallback(
     (change: Change) => {
-      updateProgress(change).catch(() => {});
+      updateProgress(change)
+        .catch(failed)
+        .catch(() => {});
       return show(change(latest.current));
     },
-    [show],
+    [show, failed],
   );
 
   const save = useCallback(
     async (change: Change) => {
-      let next: Progress;
-      try {
-        next = await updateProgress(change);
-      } catch (error) {
-        if (!(error instanceof UnreadableError)) throw error;
-        // The player started anyway. Keep the old data to one side, and save from here on.
-        await setAsideAndStartFresh();
-        next = await updateProgress(() => change(latest.current));
-      }
+      const next = await updateProgress(change)
+        .catch(async (error) => {
+          if (!(error instanceof UnreadableError) || isNewerError(error)) throw error;
+          // The player started anyway. Keep the damaged data to one side, and save from here on.
+          await setAsideAndStartFresh();
+          return updateProgress(() => change(latest.current));
+        })
+        .catch(failed);
       setStatus('ready');
       return show(next);
     },
-    [show],
+    [show, failed],
   );
 
   const restore = useCallback(
     async (progress: Progress) => {
       // Reading How this works belongs to the player, not the file, so an old backup can't bring it back.
-      show(await replaceProgress(explain(progress, ...latest.current.explained)));
+      show(await replaceProgress(explain(progress, ...latest.current.explained)).catch(failed));
       setStatus('ready');
       setRestored(true);
     },
-    [show],
+    [show, failed],
   );
 
   return { progress, status, restored, reload, change, save, restore };

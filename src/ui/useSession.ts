@@ -93,6 +93,15 @@ export function useSession(store: ProgressStore) {
     [update],
   );
 
+  // An old page can't save, so it says so before the player puts in a go. After one, Result says it.
+  const old = store.status === 'newer';
+  const stage = session?.stage;
+  useEffect(() => {
+    if (!old || !stage || stage === 'result') return;
+    void beat.release();
+    setSession(null);
+  }, [old, stage]);
+
   type Opening = Pick<Session, 'go' | 'practice' | 'explains' | 'wait' | 'visible' | 'justThisGo'>;
   const show = (stage: 'how' | 'six' | 'go', opening: Opening) =>
     setSession({

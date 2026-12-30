@@ -8,6 +8,7 @@ import { CleanSign, NearlySign, NotYetSign, Pluck, Tick } from './art.tsx';
 import { Chord, Dot, Neck } from './Neck.tsx';
 import { keep, KeyMarks } from './parts.tsx';
 import type { Session, SessionControls } from './useSession.ts';
+import { REOPEN } from './useBackup.tsx';
 import { useSettled } from './useSettled.ts';
 
 const ANSWERS: { id: Answer; colour: string; sign: ReactNode; name: string; meaning: string }[] = [
@@ -16,7 +17,7 @@ const ANSWERS: { id: Answer; colour: string; sign: ReactNode; name: string; mean
   { id: 'notYet', colour: 'orange', sign: <NotYetSign />, name: 'Not yet', meaning: 'Stopped, got lost, or it hurt.' },
 ];
 
-export function Result({ session, controls }: { session: Session; controls: SessionControls }) {
+export function Result({ session, controls, old }: { session: Session; controls: SessionControls; old: boolean }) {
   const { go, answer, saveFailed } = session;
   const settled = useSettled();
   const busy = answer !== null && !saveFailed;
@@ -27,10 +28,12 @@ export function Result({ session, controls }: { session: Session; controls: Sess
       <Called go={go} />
       {saveFailed && answer ? (
         <section className="tile sand ask" role="alert">
-          <p className="p">That didn't save. Your phone may be full.</p>
-          <button className="btn orange" onClick={() => void controls.answer(answer)}>
-            Try again
-          </button>
+          <p className="p">That didn't save. {old ? REOPEN : 'Your phone may be full.'}</p>
+          {!old && (
+            <button className="btn orange" onClick={() => void controls.answer(answer)}>
+              Try again
+            </button>
+          )}
         </section>
       ) : (
         ANSWERS.map(({ id, colour, sign, name, meaning }) => (

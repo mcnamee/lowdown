@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { curriculum } from '../data/curriculum.ts';
 import { makeBackup, readBackup, shareBackup, type Backup } from '../storage/backup.ts';
+import { isNewerError } from '../storage/schema.ts';
 import type { ProgressStore } from './useProgress.ts';
 
 const dateText = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -46,8 +47,9 @@ export function useBackup(store: ProgressStore): {
     try {
       await store.restore(backup!.progress);
       setMessage('Your progress is back.');
-    } catch {
-      setMessage("That didn't save. Your phone may be full.");
+    } catch (error) {
+      // An old page says so in a tile of its own.
+      if (!isNewerError(error)) setMessage("That didn't save. Your phone may be full.");
     }
     setBackup(null);
   };
@@ -99,17 +101,29 @@ export function useBackup(store: ProgressStore): {
   };
 }
 
+/** The only way on from an old page. */
+export const REOPEN = 'lowdown has been updated. Close it, then open it again.';
+
+/** Whether Today and Progress have no results to show or save, and show NotLoaded instead. */
+export const notLoaded = ({ status }: ProgressStore) => status === 'unreadable' || status === 'newer';
+
 /** On Today and Progress, when what is on the phone can't be read. */
 export const NotLoaded = ({ store, onRestore }: { store: ProgressStore; onRestore(): void }) => (
   <section className="tile purple told-tile" role="alert">
-    <p>Your results didn't load.</p>
-    <div className="pair">
-      <button className="btn2" onClick={() => void store.reload()}>
-        Try again
-      </button>
-      <button className="btn2" onClick={onRestore}>
-        Restore a backup
-      </button>
-    </div>
+    {store.status === 'newer' ? (
+      <p>{REOPEN} Your saved results are safe.</p>
+    ) : (
+      <>
+        <p>Your results didn't load.</p>
+        <div className="pair">
+          <button className="btn2" onClick={() => void store.reload()}>
+            Try again
+          </button>
+          <button className="btn2" onClick={onRestore}>
+            Restore a backup
+          </button>
+        </div>
+      </>
+    )}
   </section>
 );
