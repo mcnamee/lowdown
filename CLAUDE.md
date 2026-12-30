@@ -20,8 +20,11 @@ Numbers do three jobs, so always make clear which one is meant:
 - **"5 chord"**: where the band is in the song, counted from the key.
 - **"note 5"**: a note in a scale shape, counted from the 1 of the key. The root of the 5 chord is note 5.
 - **"the 5 of the chord"**: a note counted from the root being played. Not used in version one.
+- **"note flat 3"**: the extra note in the Blues scale, between note 2 and note 3. Also counted from the 1 of the key.
 
-A minor song **"sits on the 6"**. Still count from the 1 of the key. Never say "Minor in G" for a song in the key of G.
+A minor song **"sits on the 6"**. Still count from the 1 of the key. The Minor scale, Blues scale and Minor from the 3 all sit on the 6.
+
+Name the shape and the key apart: "Minor scale, key of G". Never "Minor scale in G", which a bass player reads as sitting on G.
 
 In a major key the 2, 3 and 6 chords are normally minor. Write plain numbers unless the difference changes what the hand does.
 
@@ -44,16 +47,16 @@ Notes of a chord are stored relative to the root being played as (strings toward
 
 ### Scale shape coordinates
 
-Counted from the 1 of the key, as (string, fret). Full positions, fingers and exceptions for each key are in `docs/curriculum/v1.md` (first three) and `docs/curriculum/v2.md` (last three).
+Counted from the 1 of the key, as (string, fret). Full positions, fingers and exceptions for each key are in `docs/curriculum/v1.md` (first three, under their old names Home, Basement and Next Door) and `docs/curriculum/v2.md` (last three).
 
 | Shape | Notes, lowest to highest |
 |---|---|
-| Home | 1 (0, 0), 2 (0, +2), 3 (+1, -1), 4 (+1, 0), 5 (+1, +2), 6 (+2, -1), 7 (+2, +1), 8 (+2, +2) |
-| Basement | low 6 (0, -3), 7 (0, -1), 1 (0, 0), 2 (+1, -3), 3 (+1, -1), 4 (+1, 0), 5 (+2, -3), high 6 (+2, -1) |
-| Next Door | low 2 (-2, 0), 3 (-2, +2), 4 (-2, +3), 5 (-1, 0), 6 (-1, +2), 7 (0, -1), 1 (0, 0), high 2 (0, +2) |
-| Five-note | low 5 (-1, 0), low 6 (-1, +2), 1 (0, 0), 2 (0, +2), 3 (+1, -1), high 5 (+1, +2), high 6 (+2, -1), 8 (+2, +2) |
-| Garage (blues) | low 6 (0, -3), 1 (0, 0), 2 (+1, -3), flat 3 (+1, -2), 3 (+1, -1), 5 (+2, -3), high 6 (+2, -1), 8 (+3, -3) |
-| Backyard (minor) | low 3 (-1, -3), 4 (-1, -2), 5 (-1, 0), 6 (0, -3), 7 (0, -1), 1 (0, 0), 2 (+1, -3), high 3 (+1, -1) |
+| Major scale | 1 (0, 0), 2 (0, +2), 3 (+1, -1), 4 (+1, 0), 5 (+1, +2), 6 (+2, -1), 7 (+2, +1), 8 (+2, +2) |
+| Minor scale | low 6 (0, -3), 7 (0, -1), 1 (0, 0), 2 (+1, -3), 3 (+1, -1), 4 (+1, 0), 5 (+2, -3), high 6 (+2, -1) |
+| Major from the 2 | low 2 (-2, 0), 3 (-2, +2), 4 (-2, +3), 5 (-1, 0), 6 (-1, +2), 7 (0, -1), 1 (0, 0), high 2 (0, +2) |
+| Major pentatonic | low 5 (-1, 0), low 6 (-1, +2), 1 (0, 0), 2 (0, +2), 3 (+1, -1), high 5 (+1, +2), high 6 (+2, -1), 8 (+2, +2) |
+| Blues scale | low 6 (0, -3), 1 (0, 0), 2 (+1, -3), flat 3 (+1, -2), 3 (+1, -1), 5 (+2, -3), high 6 (+2, -1), 8 (+3, -3) |
+| Minor from the 3 | low 3 (-1, -3), 4 (-1, -2), 5 (-1, 0), 6 (0, -3), 7 (0, -1), 1 (0, 0), 2 (+1, -3), high 3 (+1, -1) |
 
 Check that a shape fits on the neck before showing it: no frets below 0, no strings that don't exist.
 
@@ -66,12 +69,14 @@ Confirmed:
 - Wants the focus on scale shapes and mastering them
 - Church plays in all 12 keys, so never limit the app to some of them. Recent set lists used D, E flat, F, G and A, so those come first in practice order
 - Right-handed
-- Says "G flat", not "F sharp". Starts Home in E on the open E string
+- Says "G flat", not "F sharp". Starts the major scale on the open E string in the key of E
 - Has played drums for 20 years, so time, counting and song structure are already strong
 - Uses an iPhone (iOS)
 - Progress is stored on the phone only, with no account or server
 - The app can sit at a public web address
-- Progress is per shape, not per key, because a shape slides to every key. Each practice is Home in a changing key, then a new shape, then a riff worth showing off. See `docs/briefs/v2.md`
+- Progress is per shape, not per key, because a shape slides to every key. Each practice is the major scale in a changing key, then a new shape, then a riff worth showing off. See `docs/briefs/v2.md`
+- Wants shapes called by their common names (major scale, pentatonic, blues scale), not made-up ones
+- Isn't sure whether church counts minor songs from the 6. Keep counting from the major 1 unless the player says otherwise
 - Needs the app explained before it moves: nothing starts without a tap
 
 If the player corrects something, update this file.
