@@ -1,4 +1,4 @@
-import type { Box, BoxId, Curriculum, Exercise, ExerciseId, Finger, Key, Shape, StringName } from '../data/types.ts';
+import type { Box, BoxId, Curriculum, Exercise, ExerciseId, Finger, Key, KeyId, Shape, ShapeId, StringName } from '../data/types.ts';
 
 export interface Position {
   label: string;
@@ -20,18 +20,19 @@ function found<T>(value: T | undefined, what: string): T {
 export const boxIdOf = (box: Box): BoxId => `${box.shape}:${box.key}`;
 
 export const getBox = (c: Curriculum, id: BoxId): Box => found(c.boxes.find((b) => boxIdOf(b) === id), id);
-export const getShape = (c: Curriculum, id: BoxId): Shape => {
-  const { shape } = getBox(c, id);
-  return found(c.shapes.find((s) => s.id === shape), shape);
-};
-export const getKey = (c: Curriculum, id: BoxId): Key => {
-  const { key } = getBox(c, id);
-  return found(c.keys.find((k) => k.id === key), key);
-};
+export const shapeWithId = (c: Curriculum, id: ShapeId): Shape => found(c.shapes.find((s) => s.id === id), id);
+export const getShape = (c: Curriculum, id: BoxId): Shape => shapeWithId(c, getBox(c, id).shape);
+export const keyWithId = (c: Curriculum, id: KeyId): Key => found(c.keys.find((k) => k.id === id), id);
+export const getKey = (c: Curriculum, id: BoxId): Key => keyWithId(c, getBox(c, id).key);
 export const getExercise = (c: Curriculum, id: ExerciseId): Exercise => found(c.exercises.find((e) => e.id === id), id);
 
-/** "Home in E flat" */
-export const boxName = (c: Curriculum, id: BoxId): string => `${getShape(c, id).name} in ${getKey(c, id).name}`;
+export const boxOf = (shape: ShapeId, key: KeyId): BoxId => `${shape}:${key}`;
+
+/** "Minor scale, key of E flat". Never "in E flat", which a bass player reads as a scale that sits on it. */
+export const boxName = (c: Curriculum, id: BoxId): string => `${getShape(c, id).name}, key of ${getKey(c, id).name}`;
+
+/** Three of the shapes rest on the 6 of the key instead of the 1. */
+export const sitsOnTheSix = ({ sitsOn }: Shape): boolean => sitsOn.endsWith('6');
 
 /** Every note in a box, lowest to highest. Throws rather than return a note that is off the neck. */
 export function positions(c: Curriculum, id: BoxId): Position[] {
@@ -53,10 +54,12 @@ export function positions(c: Curriculum, id: BoxId): Position[] {
   });
 }
 
-/** "1 at E string, fret 3, middle finger", or "1 at open D string, no finger". */
-export function whereTheOneSits(c: Curriculum, id: BoxId): string {
-  const one = found(positions(c, id).find((p) => p.label === '1'), `${id} note 1`);
-  return one.finger === 'open'
-    ? `1 at open ${one.string} string, no finger`
-    : `1 at ${one.string} string, fret ${one.fret}, ${one.finger} finger`;
+/** "1 at E string, fret 3, middle finger", or "Low 6 at open A string, no finger". */
+export function whereItSits(c: Curriculum, id: BoxId): string {
+  const { sitsOn } = getShape(c, id);
+  const { finger, string, fret } = found(positions(c, id).find((p) => p.label === sitsOn), `${id} note ${sitsOn}`);
+  const name = sitsOn[0]!.toUpperCase() + sitsOn.slice(1);
+  return finger === 'open'
+    ? `${name} at open ${string} string, no finger`
+    : `${name} at ${string} string, fret ${fret}, ${finger} finger`;
 }

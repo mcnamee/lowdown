@@ -1,17 +1,28 @@
-import type { Box, BoxId, Curriculum, Finger, KeyId, Shape, ShapeId, StringName } from './types.ts';
+import type { Box, Curriculum, Finger, KeyId, PatternId, Shape, ShapeId, SongPattern, StringName } from './types.ts';
 
-/** Content from docs/curriculum/v1.md. Positions are tested against the table in that file. */
+/** Content from docs/curriculum/v2.md, and v1.md for what it leaves alone. Tests compare it with the tables in both. */
 
-const HOME = 'home';
-const BASEMENT = 'basement';
-const NEXT_DOOR = 'nextDoor';
+const MAJOR = 'major';
+const MINOR = 'minor';
+const PENTATONIC = 'pentatonic';
+const BLUES = 'blues';
+const MAJOR_FROM_2 = 'majorFromTwo';
+const MINOR_FROM_3 = 'minorFromThree';
 
 const note = (label: string, string: number, fret: number, finger: Finger) => ({ label, string, fret, finger });
 
+const pattern = (id: PatternId, chords: string, ...walks: [string, string][]): SongPattern => ({
+  id,
+  chords: chords.split(' '),
+  walks,
+});
+
 const shapes: Shape[] = [
   {
-    id: HOME,
-    name: 'Home',
+    id: MAJOR,
+    name: 'Major scale',
+    line: 'The one you know, from 1 up to 8.',
+    sitsOn: '1',
     notes: [
       note('1', 0, 0, 'middle'),
       note('2', 0, 2, 'pinky'),
@@ -23,10 +34,18 @@ const shapes: Shape[] = [
       note('8', 2, 2, 'pinky'),
     ],
     chordRoots: {},
+    patterns: [
+      pattern('A', '1 5 6 4', ['3', '4'], ['8', '7'], ['6', '5'], ['3', '2']),
+      pattern('B', '1 4 6 5', ['2', '3'], ['4', '5'], ['7', '6'], ['3', '2']),
+      pattern('C', '2 4 1 5', ['2', '3'], ['3', '2'], ['3', '4'], ['4', '3']),
+    ],
+    demoCalls: ['1', '5', '3', '7'],
   },
   {
-    id: BASEMENT,
-    name: 'Basement',
+    id: MINOR,
+    name: 'Minor scale',
+    line: 'From the 6 up to the next 6. For minor songs.',
+    sitsOn: 'low 6',
     notes: [
       note('low 6', 0, -3, 'index'),
       note('7', 0, -1, 'ring'),
@@ -38,10 +57,64 @@ const shapes: Shape[] = [
       note('high 6', 2, -1, 'ring'),
     ],
     chordRoots: { '6': 'low 6' },
+    patterns: [
+      pattern('A', '6 4 1 5', ['2', '3'], ['3', '2'], ['3', '4'], ['1', '7']),
+      pattern('B', '6 5 4 5', ['3', '4'], ['high 6', '5'], ['3', '4'], ['1', '7']),
+      pattern('C', '6 4 2 3', ['2', '3'], ['4', '3'], ['1', '2'], ['1', '7']),
+    ],
+    demoCalls: ['low 6', '3', '1', '4'],
   },
   {
-    id: NEXT_DOOR,
-    name: 'Next Door',
+    id: PENTATONIC,
+    name: 'Major pentatonic',
+    line: 'The major scale without the 4 and 7, plus two notes below. Great for fills.',
+    sitsOn: '1',
+    notes: [
+      note('low 5', -1, 0, 'middle'),
+      note('low 6', -1, 2, 'pinky'),
+      note('1', 0, 0, 'middle'),
+      note('2', 0, 2, 'pinky'),
+      note('3', 1, -1, 'index'),
+      note('high 5', 1, 2, 'pinky'),
+      note('high 6', 2, -1, 'index'),
+      note('8', 2, 2, 'pinky'),
+    ],
+    chordRoots: { '5': 'high 5', '6': 'high 6' },
+    patterns: [
+      pattern('A', '1 6 2 5', ['3', 'high 5'], ['high 5', '3'], ['2', '3'], ['low 5', 'low 6']),
+      pattern('B', '1 5 6 5', ['2', '3'], ['3', 'high 5'], ['8', 'high 6'], ['low 5', 'low 6']),
+      pattern('C', '1 3 6 5', ['1', '2'], ['3', 'high 5'], ['8', 'high 6'], ['3', '2']),
+    ],
+    demoCalls: ['1', 'high 5', '2', '8'],
+  },
+  {
+    id: BLUES,
+    name: 'Blues scale',
+    line: "Adds the flat 3, between the 2 and the 3. Pass through it, don't rest on it.",
+    sitsOn: 'low 6',
+    notes: [
+      note('low 6', 0, -3, 'index'),
+      note('1', 0, 0, 'pinky'),
+      note('2', 1, -3, 'index'),
+      note('flat 3', 1, -2, 'middle'),
+      note('3', 1, -1, 'ring'),
+      note('5', 2, -3, 'index'),
+      note('high 6', 2, -1, 'ring'),
+      note('8', 3, -3, 'index'),
+    ],
+    chordRoots: { '6': 'low 6' },
+    patterns: [
+      pattern('A', '6 2 6 3', ['3', 'flat 3'], ['2', '1'], ['2', 'flat 3'], ['2', '1']),
+      pattern('B', '6 1 2 1', ['flat 3', '2'], ['3', 'flat 3'], ['flat 3', '2'], ['2', '1']),
+      pattern('C', '1 6 2 5', ['2', '1'], ['3', 'flat 3'], ['flat 3', '3'], ['flat 3', '2']),
+    ],
+    demoCalls: ['low 6', '3', '1', '5'],
+  },
+  {
+    id: MAJOR_FROM_2,
+    name: 'Major from the 2',
+    line: 'The major scale in another spot on the neck. The 2 is the lowest note.',
+    sitsOn: '1',
     notes: [
       note('low 2', -2, 0, 'index'),
       note('3', -2, 2, 'ring'),
@@ -53,6 +126,35 @@ const shapes: Shape[] = [
       note('high 2', 0, 2, 'ring'),
     ],
     chordRoots: { '2': 'low 2' },
+    patterns: [
+      pattern('A', '1 5 6 4', ['7', '6'], ['1', '7'], ['6', '5'], ['6', '7']),
+      pattern('B', '1 4 6 5', ['6', '5'], ['4', '5'], ['7', '6'], ['6', '7']),
+      pattern('C', '2 4 1 5', ['low 2', '3'], ['6', '7'], ['7', '6'], ['4', '3']),
+    ],
+    demoCalls: ['1', '5', '3', '7'],
+  },
+  {
+    id: MINOR_FROM_3,
+    name: 'Minor from the 3',
+    line: 'The minor scale with lower notes under the 6. The 3 is the lowest note.',
+    sitsOn: '6',
+    notes: [
+      note('low 3', -1, -3, 'index'),
+      note('4', -1, -2, 'middle'),
+      note('5', -1, 0, 'pinky'),
+      note('6', 0, -3, 'index'),
+      note('7', 0, -1, 'ring'),
+      note('1', 0, 0, 'pinky'),
+      note('2', 1, -3, 'index'),
+      note('high 3', 1, -1, 'ring'),
+    ],
+    chordRoots: { '3': 'low 3' },
+    patterns: [
+      pattern('A', '6 4 1 5', ['6', '5'], ['6', '7'], ['7', '6'], ['4', '5']),
+      pattern('B', '6 5 4 5', ['7', '6'], ['6', '5'], ['low 3', '4'], ['4', '5']),
+      pattern('C', '6 4 2 3', ['6', '5'], ['7', '1'], ['5', '4'], ['4', '5']),
+    ],
+    demoCalls: ['6', '1', '4', '7'],
   },
 ];
 
@@ -72,65 +174,84 @@ const openStrings = (fingersByFret: Record<number, Finger>, moved?: Box['moved']
 });
 
 const boxes: Box[] = [
-  box(HOME, 'D', 'A', 5),
-  box(HOME, 'Eb', 'A', 6),
-  box(HOME, 'F', 'E', 1, openStrings({ 1: 'index', 2: 'middle', 3: 'pinky' })),
-  box(HOME, 'G', 'E', 3),
-  box(HOME, 'A', 'E', 5),
-  box(HOME, 'E', 'E', 0, openStrings({ 1: 'index', 2: 'middle', 4: 'pinky' }, { '3': [0, 4], '6': [1, 4] })),
-  box(HOME, 'C', 'A', 3),
-  box(HOME, 'B', 'A', 2),
-  box(HOME, 'Bb', 'E', 6),
-  box(HOME, 'Ab', 'E', 4),
-  box(HOME, 'Db', 'A', 4),
-  box(HOME, 'Gb', 'E', 2),
+  box(MAJOR, 'D', 'A', 5),
+  box(MAJOR, 'Eb', 'A', 6),
+  box(MAJOR, 'F', 'E', 1, openStrings({ 1: 'index', 2: 'middle', 3: 'pinky' })),
+  box(MAJOR, 'G', 'E', 3),
+  box(MAJOR, 'A', 'E', 5),
+  box(MAJOR, 'E', 'E', 0, openStrings({ 1: 'index', 2: 'middle', 4: 'pinky' }, { '3': [0, 4], '6': [1, 4] })),
+  box(MAJOR, 'C', 'A', 3),
+  box(MAJOR, 'B', 'A', 2),
+  box(MAJOR, 'Bb', 'E', 6),
+  box(MAJOR, 'Ab', 'E', 4),
+  box(MAJOR, 'Db', 'A', 4),
+  box(MAJOR, 'Gb', 'E', 2),
 
-  box(BASEMENT, 'D', 'A', 5),
-  box(BASEMENT, 'Eb', 'A', 6),
-  box(BASEMENT, 'F', 'A', 8),
-  box(BASEMENT, 'G', 'E', 3, openStrings({ 2: 'index', 3: 'middle' })),
-  box(BASEMENT, 'A', 'E', 5),
-  box(BASEMENT, 'E', 'A', 7),
-  box(BASEMENT, 'C', 'A', 3, openStrings({ 2: 'index', 3: 'middle' })),
-  box(BASEMENT, 'B', 'E', 7),
-  box(BASEMENT, 'Bb', 'E', 6),
-  box(BASEMENT, 'Ab', 'E', 4),
-  box(BASEMENT, 'Db', 'A', 4),
-  box(BASEMENT, 'Gb', 'A', 9),
+  box(MINOR, 'D', 'A', 5),
+  box(MINOR, 'Eb', 'A', 6),
+  box(MINOR, 'F', 'A', 8),
+  box(MINOR, 'G', 'E', 3, openStrings({ 2: 'index', 3: 'middle' })),
+  box(MINOR, 'A', 'E', 5),
+  box(MINOR, 'E', 'A', 7),
+  box(MINOR, 'C', 'A', 3, openStrings({ 2: 'index', 3: 'middle' })),
+  box(MINOR, 'B', 'E', 7),
+  box(MINOR, 'Bb', 'E', 6),
+  box(MINOR, 'Ab', 'E', 4),
+  box(MINOR, 'Db', 'A', 4),
+  box(MINOR, 'Gb', 'A', 9),
 
-  box(NEXT_DOOR, 'D', 'D', 0, openStrings({ 2: 'index', 3: 'middle', 4: 'ring' }, { '7': [-1, 4] })),
-  box(NEXT_DOOR, 'Eb', 'D', 1, openStrings({ 1: 'index', 3: 'ring', 4: 'pinky' })),
-  box(NEXT_DOOR, 'F', 'D', 3),
-  box(NEXT_DOOR, 'G', 'D', 5),
-  box(NEXT_DOOR, 'A', 'D', 7),
-  box(NEXT_DOOR, 'E', 'D', 2),
-  box(NEXT_DOOR, 'C', 'G', 5),
-  box(NEXT_DOOR, 'B', 'G', 4),
-  box(NEXT_DOOR, 'Bb', 'G', 3),
-  box(NEXT_DOOR, 'Ab', 'D', 6),
-  box(NEXT_DOOR, 'Db', 'G', 6),
-  box(NEXT_DOOR, 'Gb', 'D', 4),
+  box(MAJOR_FROM_2, 'D', 'D', 0, openStrings({ 2: 'index', 3: 'middle', 4: 'ring' }, { '7': [-1, 4] })),
+  box(MAJOR_FROM_2, 'Eb', 'D', 1, openStrings({ 1: 'index', 3: 'ring', 4: 'pinky' })),
+  box(MAJOR_FROM_2, 'F', 'D', 3),
+  box(MAJOR_FROM_2, 'G', 'D', 5),
+  box(MAJOR_FROM_2, 'A', 'D', 7),
+  box(MAJOR_FROM_2, 'E', 'D', 2),
+  box(MAJOR_FROM_2, 'C', 'G', 5),
+  box(MAJOR_FROM_2, 'B', 'G', 4),
+  box(MAJOR_FROM_2, 'Bb', 'G', 3),
+  box(MAJOR_FROM_2, 'Ab', 'D', 6),
+  box(MAJOR_FROM_2, 'Db', 'G', 6),
+  box(MAJOR_FROM_2, 'Gb', 'D', 4),
+
+  box(PENTATONIC, 'D', 'A', 5),
+  box(PENTATONIC, 'Eb', 'A', 6),
+  box(PENTATONIC, 'F', 'A', 8),
+  box(PENTATONIC, 'G', 'A', 10),
+  box(PENTATONIC, 'A', 'A', 12),
+  box(PENTATONIC, 'E', 'A', 7),
+  box(PENTATONIC, 'C', 'A', 3),
+  box(PENTATONIC, 'B', 'A', 2),
+  box(PENTATONIC, 'Bb', 'A', 1, openStrings({ 1: 'index', 3: 'pinky' })),
+  box(PENTATONIC, 'Ab', 'A', 11),
+  box(PENTATONIC, 'Db', 'A', 4),
+  box(PENTATONIC, 'Gb', 'A', 9),
+
+  box(BLUES, 'D', 'E', 10),
+  box(BLUES, 'Eb', 'E', 11),
+  box(BLUES, 'F', 'E', 13),
+  box(BLUES, 'G', 'E', 3, openStrings({ 1: 'index', 2: 'middle', 3: 'pinky' })),
+  box(BLUES, 'A', 'E', 5),
+  box(BLUES, 'E', 'E', 12),
+  box(BLUES, 'C', 'E', 8),
+  box(BLUES, 'B', 'E', 7),
+  box(BLUES, 'Bb', 'E', 6),
+  box(BLUES, 'Ab', 'E', 4),
+  box(BLUES, 'Db', 'E', 9),
+  box(BLUES, 'Gb', 'E', 14),
+
+  box(MINOR_FROM_3, 'D', 'A', 5),
+  box(MINOR_FROM_3, 'Eb', 'A', 6),
+  box(MINOR_FROM_3, 'F', 'A', 8),
+  box(MINOR_FROM_3, 'G', 'D', 5),
+  box(MINOR_FROM_3, 'A', 'D', 7),
+  box(MINOR_FROM_3, 'E', 'A', 7),
+  box(MINOR_FROM_3, 'C', 'A', 3, openStrings({ 1: 'index', 2: 'middle', 3: 'pinky' })),
+  box(MINOR_FROM_3, 'B', 'D', 9),
+  box(MINOR_FROM_3, 'Bb', 'D', 8),
+  box(MINOR_FROM_3, 'Ab', 'D', 6),
+  box(MINOR_FROM_3, 'Db', 'A', 4),
+  box(MINOR_FROM_3, 'Gb', 'A', 9),
 ];
-
-const setListBoxes: [ShapeId, KeyId][] = [
-  [HOME, 'G'],
-  [HOME, 'A'],
-  [HOME, 'D'],
-  [BASEMENT, 'A'],
-  [HOME, 'Eb'],
-  [NEXT_DOOR, 'G'],
-  [BASEMENT, 'D'],
-  [NEXT_DOOR, 'A'],
-  [HOME, 'F'],
-  [BASEMENT, 'Eb'],
-  [NEXT_DOOR, 'F'],
-  [BASEMENT, 'F'],
-  [BASEMENT, 'G'],
-  [NEXT_DOOR, 'Eb'],
-  [NEXT_DOOR, 'D'],
-];
-/** After the set list keys, one new key at a time in all three shapes. */
-const otherKeys: KeyId[] = ['E', 'C', 'B', 'Bb', 'Ab', 'Db', 'Gb'];
 
 export const curriculum: Curriculum = {
   strings: [
@@ -156,12 +277,12 @@ export const curriculum: Curriculum = {
   ],
   shapes,
   boxes,
-  practiceOrder: [
-    ...setListBoxes,
-    ...otherKeys.flatMap((key) => shapes.map((shape): [ShapeId, KeyId] => [shape.id, key])),
-  ].map(([shape, key]): BoxId => `${shape}:${key}`),
-  boxesAtOnce: 3,
+  mainShape: MAJOR,
+  fillsKey: 'anyOrder',
+  keyOrder: ['G', 'D', 'A', 'Eb', 'F', 'C', 'E', 'B', 'Bb', 'Ab', 'Db', 'Gb'],
+  openStringShift: 6,
   returnVisitEvery: 5,
+  stallAfter: 4,
   exercises: [
     {
       id: 'anyStart',
@@ -174,7 +295,6 @@ export const curriculum: Curriculum = {
       ],
       startTempo: 70,
       targetTempo: 100,
-      maxGoes: 2,
       drums: { kick: 'x...x...', snare: '..x...x.', hat: 'xxxxxxxx' },
     },
     {
@@ -188,7 +308,6 @@ export const curriculum: Curriculum = {
       ],
       startTempo: 60,
       targetTempo: 90,
-      maxGoes: 3,
       drums: { kick: 'x...x...', snare: '..x...x.', hat: 'xxxxxxxx' },
     },
     {
@@ -202,51 +321,32 @@ export const curriculum: Curriculum = {
       ],
       startTempo: 70,
       targetTempo: 100,
-      maxGoes: 2,
       drums: { kick: 'x..xx...', snare: '..x...x.', hat: 'xxxxxxxx' },
     },
   ],
   barsPerGo: 16,
   howThisWorks: {
     app: "Play your bass along with the drums. lowdown can't hear you. After 16 bars, you say how it went.",
+    day: 'Each day has one key. Play the Major scale, then a new shape, then both in a song.',
     demoTempo: 50,
     demoStart: 3,
     demoNextStart: '1',
-    demoCalls: ['1', '5', '3', '7'],
   },
-  patterns: [
-    {
-      id: 'A',
-      chords: ['1', '5', '6', '4'],
-      walks: {
-        [HOME]: [['3', '4'], ['8', '7'], ['6', '5'], ['3', '2']],
-        [BASEMENT]: [['3', '4'], ['1', '7'], ['2', '3'], ['3', '2']],
-        [NEXT_DOOR]: [['7', '6'], ['1', '7'], ['6', '5'], ['6', '7']],
-      },
-    },
-    {
-      id: 'B',
-      chords: ['1', '4', '6', '5'],
-      walks: {
-        [HOME]: [['2', '3'], ['4', '5'], ['7', '6'], ['3', '2']],
-        [BASEMENT]: [['2', '3'], ['1', '7'], ['3', '4'], ['3', '2']],
-        [NEXT_DOOR]: [['6', '5'], ['4', '5'], ['7', '6'], ['6', '7']],
-      },
-    },
-    {
-      id: 'C',
-      chords: ['2', '4', '1', '5'],
-      walks: {
-        [HOME]: [['2', '3'], ['3', '2'], ['3', '4'], ['4', '3']],
-        [BASEMENT]: [['2', '3'], ['3', '2'], ['3', '4'], ['4', '3']],
-        [NEXT_DOOR]: [['low 2', '3'], ['6', '7'], ['7', '6'], ['4', '3']],
-      },
-    },
+  oldNames: [
+    { shape: MAJOR, was: 'Home' },
+    { shape: MINOR, was: 'Basement' },
+    { shape: MAJOR_FROM_2, was: 'Next Door' },
   ],
-  tempo: { min: 50, max: 140, step: 10, headStartBelowTarget: 10 },
-  cleanDaysToPass: 2,
+  sitsOnTheSix: {
+    title: 'Sits on the 6',
+    words: [
+      "Minor songs rest on the 6 instead of the 1. The numbers don't change. Keep counting from the 1 of the key.",
+      'Some bands name the key after the 6 instead. Here, "Key of {key}" always means {key} is the 1.',
+    ],
+  },
+  tempo: { min: 50, max: 140, step: 10 },
+  cleanKeysToFinish: 3,
   anyOrder: {
-    firstCall: '1',
     freeJumpTempo: 80,
     maxSlowJump: 4,
     timesEachNote: 2,

@@ -2,7 +2,7 @@ import { memo, useEffect, useRef } from 'react';
 import type { BeatPosition, BeatState } from '../audio/beat.ts';
 import { curriculum } from '../data/curriculum.ts';
 import { momentAt, SLOTS_PER_BAR, type Cue, type Go } from '../music/go.ts';
-import { boxName, getExercise, getShape, whereTheOneSits } from '../music/neck.ts';
+import { getExercise, getKey, getShape, sitsOnTheSix, whereItSits } from '../music/neck.ts';
 import { PauseSign, PlaySign } from './art.tsx';
 import { BigDot, Chord, Dot, Neck } from './Neck.tsx';
 import { beat, useBeatPosition, useBeatState } from './useBeat.ts';
@@ -24,13 +24,19 @@ export function Practice({ session, controls, onHow }: { session: Session; contr
 
 const labelOf = (go: Go, place: number) => getShape(curriculum, go.box).notes[place]!.label;
 
-const Bar = ({ go, shown }: { go: Go; shown: boolean }) => (
-  <header className="bar">
-    <span>{keep(boxName(curriculum, go.box))}</span>
-    <span>
-      <i className="pill">{shown ? 'Showing' : 'Hidden'}</i>
-      {go.tempo} BPM
-    </span>
+/** The key, and what the hand needs to know about it. Never a button here, as a stray tap would lose the go. */
+const keyLine = (go: Go): string => {
+  const sits = sitsOnTheSix(getShape(curriculum, go.box)) ? ' · Sits on the 6' : '';
+  return keep(`Key of ${getKey(curriculum, go.box).name}${sits}`);
+};
+
+/** Two lines over a go: the shape and tempo, then the key and whether the shape is up. */
+const Bar = ({ go, shown, big = false }: { go: Go; shown: boolean; big?: boolean }) => (
+  <header className={`bar ${big ? 'big' : ''}`}>
+    <b>{getShape(curriculum, go.box).name}</b>
+    <b>{go.tempo} BPM</b>
+    <span>{keyLine(go)}</span>
+    <i className="pill">{shown ? 'Showing' : 'Hidden'}</i>
   </header>
 );
 
@@ -45,10 +51,10 @@ function GetSet({ session, controls, at }: { session: Session; controls: Session
   const { go, visible, shown } = session;
   const count = at.phase === 'countIn' ? Math.floor((at.slot + SLOTS_PER_BAR) / 2) : -1;
   const { name, instruction } = getExercise(curriculum, go.exercise);
-  const chords = curriculum.patterns.find((p) => p.id === go.pattern)?.chords;
+  const chords = getShape(curriculum, go.box).patterns.find((p) => p.id === go.pattern)?.chords;
   return (
     <main className="screen dark">
-      <Bar go={go} shown={shown} />
+      <Bar go={go} shown={shown} big />
       <section className="tile purple get-set">
         <div>
           <p className="label">Get set</p>
@@ -70,9 +76,9 @@ function GetSet({ session, controls, at }: { session: Session; controls: Session
           </div>
         )}
         <p className="p instruction">{instruction}</p>
-        <p className="p where">{whereTheOneSits(curriculum, go.box)}.</p>
+        <p className="p where">{whereItSits(curriculum, go.box)}.</p>
       </section>
-      <Neck box={go.box} show={visible ? 'all' : 'one'} />
+      <Neck box={go.box} show={visible ? 'all' : 'rest'} />
       <button className="btn2 outline" onClick={controls.toggleOnGetSet}>
         {visible ? (
           <span>

@@ -100,7 +100,7 @@ export const NotYetSign = () => (
   </svg>
 );
 
-/** The tick for a mastered box, the same everywhere. `on` is the tile behind it. */
+/** The tick for a mastered shape, the same everywhere. `on` is the tile behind it. */
 export const Tick = ({ on = 'dark' }: { on?: 'dark' | 'light' }) => (
   <svg className="tick" viewBox="0 0 40 40" aria-hidden="true">
     <circle cx="20" cy="20" r="19" fill={on === 'dark' ? 'var(--cream)' : 'var(--green)'} />
@@ -110,27 +110,5 @@ export const Tick = ({ on = 'dark' }: { on?: 'dark' | 'light' }) => (
       strokeWidth="5.5"
       {...line}
     />
-  </svg>
-);
-export const Peg = () => (
-  <svg viewBox="0 0 40 40" aria-hidden="true">
-    <circle cx="20" cy="20" r="6" fill="var(--ink)" stroke="var(--peg)" strokeWidth="2.5" />
-  </svg>
-);
-const RING = ['M23.6 4.4A16 16 0 0 1 35.3 24.7', 'M31.7 30.9A16 16 0 0 1 8.3 30.9', 'M4.7 24.7A16 16 0 0 1 16.4 4.4'];
-/** One part for each exercise, filled when passed. */
-export const Ring = ({ passed }: { passed: readonly boolean[] }) => (
-  <svg viewBox="0 0 40 40" aria-hidden="true">
-    <circle cx="20" cy="20" r="20" fill="var(--ink)" />
-    {RING.map((d, i) => (
-      <path
-        key={d}
-        d={d}
-        fill="none"
-        stroke={passed[i] ? 'var(--cream)' : 'var(--fret)'}
-        strokeWidth={passed[i] ? 8 : 3.5}
-      />
-    ))}
-    <circle cx="20" cy="20" r="5" fill="var(--cream)" />
   </svg>
 );

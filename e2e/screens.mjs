@@ -1,37 +1,80 @@
 // Takes 2x pictures of every screen for review: node e2e/screens.mjs <folder>
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { curriculum as c } from '../src/data/curriculum.ts';
-import { chooseBox, endPractice } from '../src/progress/practice.ts';
-import { applyResult, explain } from '../src/progress/rules.ts';
+import { goIn, playDay, settled, withMastered } from '../src/progress/play.testing.ts';
+import { chooseKey, chooseShape, nextGo, startPractice } from '../src/progress/practice.ts';
+import { setShowing } from '../src/progress/rules.ts';
 import { addDays, localDate, noProgress } from '../src/progress/types.ts';
-import { button, IPHONE, launch, MINI_IPHONE, phone, picture, seed, serve, settle, SMALL_IPHONE, turn } from './harness.mjs';
+import { toSaved } from '../src/storage/schema.ts';
+import { button, IPHONE, launch, MINI_IPHONE, phone, picture, seed, serve, settle, SMALL_IPHONE, throughHow, turn } from './harness.mjs';
 
 const folder = process.argv[2] ?? 'screens';
 mkdirSync(folder, { recursive: true });
 const today = localDate();
 const ago = (n) => addDays(today, -n);
-const go = (box, exercise, more = {}) => (p) =>
-  applyResult(c, p, { box, exercise, tempo: 100, shapeShown: false, result: 'clean', date: ago(3), ...more });
 const all = (p, ...steps) => steps.reduce((now, step) => step(now), p);
-const day = (box, date, ids = c.exercises.map((e) => e.id)) => (p) => all(p, ...ids.map((id) => go(box, id, { date })));
-const own = (...boxes) => (p) => all(p, ...boxes.flatMap((box) => [day(box, ago(5)), day(box, ago(4))]));
-const at = (box, date = today) => (p) => chooseBox(c, p, date, box);
-const save = (p) => ({ version: 2, progress: p });
+const read = (name) => JSON.parse(readFileSync(new URL(`../src/storage/fixtures/${name}.json`, import.meta.url)));
+const EXERCISES = c.exercises.map((e) => e.id);
+const SHAPES = c.shapes.map((s) => s.id);
+
+/** Clean keys on days before today, one for each key named. */
+const earned = (shape, exercise, ...keys) => (p) =>
+  keys.reduce((now, key, i) => goIn(now, shape, key, exercise, ago(20 - i)), p);
+/** Between practices, so today is a fresh one. */
+const rested = (more = {}) => (p) => ({ ...p, practice: null, run: null, last: null, practiceDays: 21, lastPractised: ago(1), ...more });
+const inKey = (key) => (p) => chooseKey(c, p, today, key);
+const onShape = (shape) => (p) => chooseShape(c, p, today, shape);
+const tempo = (shape, exercise, bpm, more = {}) => (p) => {
+  const now = setShowing(c, p, shape, p.shapes[shape]?.showing ?? shape !== 'major');
+  const old = now.shapes[shape].exercises[exercise] ?? { nearlies: 0, cleanKeys: [], bestClean: null };
+  const exercises = { ...now.shapes[shape].exercises, [exercise]: { ...old, nextTempo: bpm, ...more } };
+  return { ...now, shapes: { ...now.shapes, [shape]: { ...now.shapes[shape], exercises } } };
+};
+const showing = (shape, on) => (p) => setShowing(c, p, shape, on);
+/** Today's practice, played up to a go in this shape and key. It earns nothing on the way. */
+const upTo = (shape, key, exercise) => (p) => {
+  let now = all(p, inKey(key), ...(shape === 'major' ? [] : [onShape(shape)]));
+  now = startPractice(c, now, today);
+  for (let next = nextGo(c, now, now.practice); next; next = nextGo(c, now, now.practice)) {
+    if (next.shape === shape && next.exercise === exercise) return now;
+    const go = { shape: next.shape, key, exercise: next.exercise, cleanKey: false };
+    now = { ...now, practice: { ...now.practice, goes: [...now.practice.goes, go] } };
+  }
+  throw new Error(`${shape} ${exercise} never comes up`);
+};
+const hasBeenPlayedIn = (shape, key) => (p) => ({ ...p, shapes: { ...p.shapes, [shape]: { ...p.shapes[shape], keys: { ...p.shapes[shape].keys, [key]: 1 } } } });
+const filled = (...keys) => (p) => ({ ...p, filledKeys: keys });
 
 const never = noProgress();
-/** Has been through How this works for all three. */
-const fresh = explain(never, ...c.exercises.map((e) => e.id));
+/** Has been through every How this works. */
+const fresh = settled();
 const months = all(
-  fresh,
-  own('home:G', 'home:A', 'home:D', 'basement:A'),
-  day('home:Eb', ago(5)),
-  day('home:Eb', ago(4), ['anyStart', 'anyOrder']),
-  day('basement:D', ago(5)),
-  day('basement:D', ago(4), ['anyStart']),
-  go('nextDoor:G', 'anyStart', { tempo: 70, shapeShown: true }),
+  withMastered(fresh, 'major'),
+  filled('G', 'D', 'A'),
+  earned('minor', 'anyStart', 'E', 'D', 'A'),
+  earned('minor', 'anyOrder', 'D', 'A'),
+  earned('minor', 'inASong', 'A'),
+  rested(),
 );
-const almost = all(fresh, day('home:G', ago(4)), day('home:G', ago(1), ['anyStart', 'anyOrder']), (p) => ({ ...p, practice: null }));
+const allSix = all(withMastered(fresh, ...SHAPES), filled(...c.keyOrder), rested());
+/** One clean In a song short of mastering a shape, with the last go of the practice up next. */
+const almost = (shape, key, before = []) =>
+  all(
+    withMastered(fresh, ...before),
+    earned(shape, 'anyStart', 'A', 'D', 'F'),
+    earned(shape, 'anyOrder', 'A', 'D', 'F'),
+    earned(shape, 'inASong', 'A', 'D'),
+    rested(),
+    upTo(shape, key, 'inASong'),
+    tempo(shape, 'inASong', 100, { cleanKeys: [{ key: 'A', date: ago(9) }, { key: 'D', date: ago(8) }] }),
+    showing(shape, false),
+  );
+const stuck = (p, days = 4) => {
+  let now = p;
+  for (let i = days; i > 0; i--) [now] = playDay(now, ago(i), () => 'nearly');
+  return now;
+};
 
 const browser = await launch();
 const site = await serve();
@@ -42,7 +85,7 @@ async function shoot(name, progress, steps, options = {}) {
   if (only && !name.includes(only)) return;
   const take = async ([prefix, viewport]) => {
     const context = await phone(browser, { viewport, ...options });
-    await seed(context, site.url, (progress ?? fresh).version ? progress : save(progress ?? fresh));
+    await seed(context, site.url, (progress ?? fresh).version ? progress : toSaved(progress ?? fresh));
     const page = await context.newPage();
     if (options.clock) await page.clock.setFixedTime(options.clock);
     await page.goto(site.url);
@@ -60,12 +103,13 @@ async function shoot(name, progress, steps, options = {}) {
   await Promise.all(sizes.map(take));
 }
 
-const start = (page) => button(page, 'Start').click();
-const tab = (page) => button(page, 'Grid').click();
-const cell = async (page, name) => {
+const start = (page) => page.locator('.start').click();
+const tab = (page) => button(page, 'Progress').click();
+const open = (name) => async (page) => {
   await tab(page);
   await page.getByRole('button', { name: new RegExp(`^${name},`) }).click();
 };
+const toEnd = (page) => page.evaluate(() => document.querySelector('.screen').scrollTo(0, 1e5));
 /** Starts a go and waits for a slot, from 0. */
 const playTo = (slot) => async (page) => {
   await start(page);
@@ -80,6 +124,10 @@ const playTo = (slot) => async (page) => {
     { polling: 'raf', timeout: 60_000 },
   );
 };
+const pickFile = (page, text) =>
+  page.locator('input[type=file]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+const restoring = (page) =>
+  pickFile(page, JSON.stringify({ app: 'lowdown', savedAt: new Date().toISOString(), ...toSaved(months) }));
 const quick = { speed: 60 };
 const finish = async (page, result) => {
   await start(page);
@@ -87,129 +135,145 @@ const finish = async (page, result) => {
   await settle(page);
   if (result) await page.locator('.rate').nth(['clean', 'nearly', 'notYet'].indexOf(result)).click();
 };
-/** Has today's practice up to the given exercise, at a tempo. */
-const upTo = (box, exercise, tempo, more = {}) => (p) => {
-  const ids = c.exercises.map((e) => e.id);
-  const before = ids.slice(0, ids.indexOf(exercise));
-  let now = all(p, at(box));
-  now = all(now, ...before.map((id) => go(box, id, { date: today, tempo: 100, ...more })));
-  const saved = now.boxes[box] ?? { showing: false, lastGo: 0, pattern: 'A', exercises: {} };
-  const old = saved.exercises[exercise] ?? { nearlies: 0, cleanDays: [], bestClean: null };
-  return {
-    ...now,
-    boxes: { ...now.boxes, [box]: { ...saved, showing: more.showing ?? false, exercises: { ...saved.exercises, [exercise]: { ...old, nextTempo: tempo } } } },
-  };
-};
 const live = { settle: 0 };
 
 await shoot('01-install', null, (p) => p.getByText('Ready for flight mode.').waitFor(), { installed: false });
 await shoot('01-install-not-iphone-safari', null, (p) => p.getByText('Ready for flight mode.').waitFor(), { installed: false, userAgent: 'Mozilla/5.0 (Macintosh) Chrome/140 Safari/537.36' });
+
+await shoot('02-today', all(months, inKey('Eb')));
 await shoot('02-today-first-use', never);
-await shoot('02-today-a-few-months-in', all(months, at('home:G')));
-await shoot('02-today-new-shape', all(fresh, at('nextDoor:Gb')));
-await shoot('02-today-open-strings', all(fresh, at('home:E')));
-await shoot('02-today-away', all(fresh, go('home:G', 'anyStart', { date: ago(9), tempo: 80 })));
-await shoot('02-today-done', all(fresh, day('home:G', today), endPractice));
-await shoot('02-today-all-mastered', all(fresh, own(...c.practiceOrder)));
+await shoot('02-today-first-day-of-a-shape', all(fresh, inKey('Gb')));
+await shoot('02-today-moved-off-open-strings', fresh);
+await shoot('02-today-open-strings', all(fresh, inKey('F'), onShape('minorFromThree')));
+await shoot('02-today-new-shape-open-strings', all(fresh, inKey('G')));
+await shoot('02-today-return-visit', all(withMastered(fresh, 'major', 'majorFromTwo'), filled('G', 'D', 'A'), rested(), inKey('Bb'), onShape('majorFromTwo')));
+await shoot('02-today-part-way', all(months, upTo('minor', 'Eb', 'anyOrder')));
+await shoot('02-today-away', all(months, rested({ lastPractised: ago(9) }), inKey('Gb'), onShape('pentatonic')));
+await shoot('02-today-done', playDay(all(months, inKey('Eb')), today, () => 'nearly')[0]);
+await shoot('02-today-all-six', all(allSix, inKey('Db'), onShape('minorFromThree')));
+await shoot('02-today-new-version', all(months, inKey('Gb')), async (p) => { await p.evaluate(() => { document.querySelector('.today header p').textContent = 'New version ready. It loads next time you open.'; }); });
+await shoot('02-today-stalled', all(stuck(months), inKey('Gb')));
+await shoot('02-today-stalled-first-day-words', stuck(fresh));
+await shoot('02-today-stalled-last-shape', all(stuck(all(withMastered(fresh, ...SHAPES.filter((s) => s !== 'minorFromThree')), showing('minorFromThree', false)), 9), (p) => ({ ...p, practiceDays: 11 }), inKey('Db')));
 await shoot('02-today-results-not-loaded', { version: 1, progress: { broken: true } });
-await shoot('03-get-set-any-start', null, start);
-await shoot('03-get-set-any-order-count-in', all(fresh, upTo('home:G', 'anyOrder', 90)), async (p) => {
-  await start(p);
-  await p.locator('.count.big span.on', { hasText: '2' }).waitFor();
-}, live);
-await shoot('03-get-set-in-a-song-showing', all(fresh, upTo('home:G', 'inASong', 80, { showing: true })), start);
-await shoot('03-get-set-open-string', all(fresh, at('nextDoor:D')), async (p) => { await start(p); await p.getByRole('button', { name: /^Hide the shape/ }).click(); });
-await shoot('04-any-start-hidden', null, playTo(19), live);
-await shoot('04-any-start-showing', all(fresh, at('basement:A')), playTo(5), live);
-await shoot('05-any-order-showing', all(fresh, upTo('home:G', 'anyOrder', 90, { showing: true })), playTo(6), live);
-await shoot('06-any-order-hidden', all(fresh, upTo('home:G', 'anyOrder', 90)), playTo(1), live);
-await shoot('07-in-a-song-showing', all(fresh, upTo('home:G', 'inASong', 80, { showing: true })), playTo(10), live);
-await shoot('08-in-a-song-hidden', all(fresh, upTo('home:G', 'inASong', 80)), playTo(14), live);
-await shoot('08-in-a-song-last-bar', all(fresh, upTo('home:G', 'inASong', 140)), playTo(122), live);
-await shoot('08-in-a-song-last-bar-showing', all(fresh, upTo('home:G', 'inASong', 140, { showing: true })), playTo(122), live);
-await shoot('09-paused', all(fresh, upTo('home:G', 'anyOrder', 90)), async (p) => { await playTo(4)(p); await button(p, 'Pause').click(); });
-await shoot('09-paused-shape-opened', all(fresh, upTo('home:G', 'anyOrder', 90)), async (p) => { await playTo(4)(p); await button(p, 'Pause').click(); await settle(p); await p.locator('.show-shape').click(); });
-await shoot('09-on-its-side-left', all(fresh, upTo('home:G', 'anyOrder', 90)), async (p, size) => { await playTo(4)(p); await turn(p, size, 'left'); }, live);
-await shoot('09-on-its-side-right-paused', all(fresh, upTo('home:G', 'anyOrder', 90)), async (p, size) => { await playTo(4)(p); await button(p, 'Pause').click(); await turn(p, size, 'right'); });
-await shoot('09-paused-shape-was-showing', all(fresh, at('home:E')), async (p) => { await start(p); await button(p, 'Pause').click(); });
-await shoot('09-carry-on-count-in', all(fresh, upTo('home:G', 'anyOrder', 90)), async (p) => { await playTo(18)(p); await button(p, 'Pause').click(); await settle(p); await button(p, 'Carry on').click(); await p.locator('.cells .on', { hasText: '3' }).waitFor(); }, live);
-await shoot('09-paused-no-sound', null, async (p) => {
+await shoot('02-today-restore-question', { version: 1, progress: { broken: true } }, restoring);
+await shoot('02-today-wrong-file', { version: 1, progress: { broken: true } }, (p) => pickFile(p, 'no'));
+
+await shoot('03-whats-changed', read('version-2'));
+await shoot('03-today-after-the-update', read('version-2'), async (p) => { await settle(p); await button(p, 'Got it').click(); });
+await shoot('03-progress-after-the-update', read('version-2'), async (p) => { await settle(p); await button(p, 'Got it').click(); await tab(p); });
+await shoot('03-one-shape-after-the-update', read('version-2'), async (p) => { await settle(p); await button(p, 'Got it').click(); await open('Minor scale')(p); });
+
+await shoot('04-change-key', all(months, inKey('Eb')), (p) => button(p, 'Change key').click());
+await shoot('04-change-shape', all(months, inKey('Eb')), (p) => button(p, 'Change shape').click());
+await shoot('04-change-shape-some-yours', all(withMastered(months, 'pentatonic'), rested(), onShape('pentatonic')), (p) => button(p, 'Change shape').click());
+
+await shoot('05-progress', all(months, inKey('Eb')), tab);
+await shoot('05-progress-scrolled', all(months, inKey('Eb')), async (p) => { await tab(p); await toEnd(p); });
+await shoot('05-progress-first-use', never, tab);
+await shoot('05-progress-all-six', allSix, tab);
+await shoot('05-progress-ring-full', allSix, async (p) => { await tab(p); await toEnd(p); });
+await shoot('05-progress-not-loaded', { version: 1, progress: { broken: true } }, tab);
+await shoot('05-progress-restore-question', null, async (p) => { await tab(p); await restoring(p); });
+await shoot('05-progress-wrong-file', null, async (p) => { await tab(p); await pickFile(p, 'no'); });
+
+for (const { name } of c.shapes) await shoot(`06-one-shape-${name.toLowerCase().replaceAll(' ', '-')}`, all(months, inKey('Gb')), open(name));
+await shoot('06-one-shape-scrolled', all(months, inKey('Eb')), async (p) => { await open('Minor scale')(p); await toEnd(p); });
+await shoot('06-one-shape-open-strings', all(months, inKey('Eb')), async (p) => { await open('Minor scale')(p); for (let i = 0; i < 4; i++) await button(p, 'One key higher').click(); });
+await shoot('06-one-shape-below-target', all(fresh, tempo('pentatonic', 'anyStart', 90, { bestClean: 80 }), tempo('pentatonic', 'anyOrder', 60)), open('Major pentatonic'));
+
+await shoot('07-sits-on-the-6-first', all(fresh, (p) => ({ ...p, explained: EXERCISES }), upTo('minor', 'Gb', 'anyStart')), start);
+await shoot('07-sits-on-the-6-first-minor-from-the-3', all(fresh, (p) => ({ ...p, explained: EXERCISES }), upTo('minorFromThree', 'Gb', 'anyStart')), start);
+await shoot('07-sits-on-the-6-first-blues', all(fresh, (p) => ({ ...p, explained: EXERCISES }), upTo('blues', 'Gb', 'anyStart')), start);
+await shoot('07-sits-on-the-6-from-today', all(months, inKey('Eb')), (p) => button(p, 'Sits on the 6').click());
+await shoot('07-sits-on-the-6-from-one-shape', months, async (p) => { await open('Blues scale')(p); await button(p, 'Sits on the 6').click(); });
+
+await shoot('08-get-set-any-start', null, start);
+await shoot('08-get-set-any-order-count-in', all(fresh, upTo('major', 'G', 'anyOrder'), tempo('major', 'anyOrder', 90)), async (p) => { await start(p); await p.locator('.count.big span.on', { hasText: '2' }).waitFor(); }, live);
+await shoot('08-get-set-major-pentatonic-g-flat', all(fresh, upTo('pentatonic', 'Gb', 'inASong'), tempo('pentatonic', 'inASong', 100)), start);
+await shoot('08-get-set-minor-from-the-3-g-flat', all(fresh, upTo('minorFromThree', 'Gb', 'inASong')), start);
+await shoot('08-get-set-sits-on-the-6-hidden', all(fresh, upTo('minor', 'Eb', 'anyStart'), showing('minor', false)), start);
+await shoot('08-get-set-minor-from-the-3-hidden', all(fresh, upTo('minorFromThree', 'D', 'anyOrder'), showing('minorFromThree', false), hasBeenPlayedIn('minorFromThree', 'D')), start);
+await shoot('08-get-set-open-string', all(fresh, inKey('G'), upTo('blues', 'G', 'anyOrder'), showing('blues', false), hasBeenPlayedIn('blues', 'G')), start);
+
+const game = (shape, key, exercise, bpm, on) => all(fresh, upTo(shape, key, exercise), tempo(shape, exercise, bpm), showing(shape, on), hasBeenPlayedIn(shape, key));
+await shoot('09-any-start-hidden', null, playTo(19), live);
+await shoot('09-any-start-showing', game('minor', 'A', 'anyStart', 70, true), playTo(5), live);
+await shoot('09-any-order-hidden', game('major', 'G', 'anyOrder', 90, false), playTo(1), live);
+await shoot('09-any-order-blues', game('blues', 'Bb', 'anyOrder', 60, true), playTo(6), live);
+await shoot('09-any-order-blues-hidden', game('blues', 'Bb', 'anyOrder', 60, false), playTo(6), live);
+await shoot('09-any-order-pentatonic', game('pentatonic', 'Gb', 'anyOrder', 90, true), playTo(9), live);
+await shoot('09-any-order-minor-from-the-3-g-flat', game('minorFromThree', 'Gb', 'anyOrder', 100, true), playTo(6), live);
+await shoot('09-any-order-open-strings', game('majorFromTwo', 'D', 'anyOrder', 60, true), playTo(9), live);
+await shoot('09-in-a-song-blues', game('blues', 'Gb', 'inASong', 80, true), playTo(14), live);
+await shoot('09-in-a-song-pentatonic-hidden', game('pentatonic', 'Gb', 'inASong', 100, false), playTo(14), live);
+await shoot('09-in-a-song-last-bar', game('minor', 'Eb', 'inASong', 140, true), playTo(122), live);
+await shoot('09-in-a-song-last-bar-hidden', game('minorFromThree', 'Gb', 'inASong', 140, false), playTo(122), live);
+
+const paused = async (p) => { await playTo(4)(p); await button(p, 'Pause').click(); };
+await shoot('10-paused', game('minorFromThree', 'Gb', 'anyOrder', 90, false), paused);
+await shoot('10-paused-shape-opened', game('minorFromThree', 'Gb', 'anyOrder', 90, false), async (p) => { await paused(p); await settle(p); await p.locator('.show-shape').click(); });
+await shoot('10-paused-shape-was-showing', game('minor', 'Eb', 'anyOrder', 90, true), async (p) => { await start(p); await button(p, 'Pause').click(); });
+await shoot('10-on-its-side-left', game('minorFromThree', 'Gb', 'anyOrder', 90, false), async (p, size) => { await playTo(4)(p); await turn(p, size, 'left'); }, live);
+await shoot('10-on-its-side-right-paused', game('minorFromThree', 'Gb', 'anyOrder', 90, false), async (p, size) => { await paused(p); await turn(p, size, 'right'); });
+await shoot('10-carry-on-count-in', game('major', 'G', 'anyOrder', 90, false), async (p) => { await playTo(18)(p); await button(p, 'Pause').click(); await settle(p); await button(p, 'Carry on').click(); await p.locator('.cells .on', { hasText: '3' }).waitFor(); }, live);
+await shoot('10-paused-no-sound', null, async (p) => {
   await p.evaluate(() => { AudioContext.prototype.resume = () => new Promise(() => {}); Object.defineProperty(AudioContext.prototype, 'state', { get: () => 'suspended' }); });
   await start(p);
   await p.getByText("Sound didn't start. Tap to try again.").waitFor();
 });
-await shoot('10-result-any-order', all(fresh, upTo('home:G', 'anyOrder', 90)), (p) => finish(p), quick);
-await shoot('10-result-any-start', all(fresh, at('basement:A')), (p) => finish(p), quick);
-await shoot('10-result-in-a-song', all(fresh, upTo('home:G', 'inASong', 80)), (p) => finish(p), quick);
-await shoot('10-result-save-failed', null, async (p) => {
+
+await shoot('11-result-any-order', game('blues', 'Gb', 'anyOrder', 90, false), (p) => finish(p), quick);
+await shoot('11-result-in-a-song', game('pentatonic', 'Gb', 'inASong', 80, false), (p) => finish(p), quick);
+await shoot('11-result-save-failed', null, async (p) => {
   await finish(p);
   await p.evaluate(() => { IDBObjectStore.prototype.put = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
   await p.locator('.rate').first().click();
 }, quick);
-await shoot('11-saved-first-day', all(fresh, upTo('home:G', 'anyOrder', 90)), (p) => finish(p, 'clean'), quick);
-await shoot('11-saved-below-target', null, (p) => finish(p, 'clean'), quick);
-await shoot('11-saved-passed', all(almost, at('home:G'), (p) => ({ ...p, boxes: { ...p.boxes, 'home:G': { ...p.boxes['home:G'], exercises: { ...p.boxes['home:G'].exercises, anyStart: { ...p.boxes['home:G'].exercises.anyStart, cleanDays: [ago(4)] } } } } })), (p) => finish(p, 'clean'), quick);
-await shoot('11-saved-now-hide-it', all(fresh, at('basement:A')), (p) => finish(p, 'clean'), quick);
-await shoot('11-saved-nearly', null, (p) => finish(p, 'nearly'), quick);
-await shoot('11-saved-not-yet', null, (p) => finish(p, 'notYet'), quick);
-await shoot('11-saved-not-yet-at-50', all(fresh, upTo('home:G', 'anyStart', 50)), (p) => finish(p, 'notYet'), quick);
-await shoot('11-saved-nearly-twice-at-50', all(fresh, upTo('home:G', 'anyStart', 50), (p) => ({ ...p, boxes: { ...p.boxes, 'home:G': { ...p.boxes['home:G'], exercises: { anyStart: { nextTempo: 50, nearlies: 1, cleanDays: [], bestClean: null } } } } })), (p) => finish(p, 'nearly'), quick);
-await shoot('11-saved-not-yet-at-50-showing', all(fresh, upTo('home:G', 'anyStart', 50, { showing: true })), (p) => finish(p, 'notYet'), quick);
-await shoot('11-saved-mastered-next-door-g-flat', all(fresh, day('nextDoor:Gb', ago(4)), day('nextDoor:Gb', ago(1), ['anyStart', 'anyOrder']), at('nextDoor:Gb'), go('nextDoor:Gb', 'anyStart', { date: today }), go('nextDoor:Gb', 'anyOrder', { date: today })), (p) => finish(p, 'clean'), quick);
-await shoot('11-saved-mastered', all(almost, at('home:G'), go('home:G', 'anyStart', { date: today }), go('home:G', 'anyOrder', { date: today })), (p) => finish(p, 'clean'), quick);
-await shoot('11-saved-return-visit-miss', all(months, at('home:G'), go('home:G', 'anyStart', { date: today })), (p) => finish(p, 'notYet'), quick);
-await shoot('11-saved-practice-over', all(fresh, at('home:G'), go('home:G', 'inASong', { date: today, result: 'nearly' })), (p) => finish(p, 'nearly'), quick);
-await shoot('12-grid-a-few-months-in', months, tab);
-await shoot('12-grid-first-day', null, tab);
-await shoot('12-grid-all-mastered', all(fresh, own(...c.practiceOrder)), tab);
-await shoot('12-grid-restore-question', null, async (p) => {
-  await tab(p);
-  const file = JSON.stringify({ app: 'lowdown', savedAt: new Date().toISOString(), ...save(months) });
-  await p.locator('input[type=file]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(file) });
-});
-await shoot('12-grid-wrong-file', null, async (p) => {
-  await tab(p);
-  await p.locator('input[type=file]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from('no') });
-});
-await shoot('13-one-box', months, (p) => cell(p, 'Home in E flat'));
-await shoot('13-one-box-not-started', months, (p) => cell(p, 'Next Door in G flat'));
-await shoot('13-one-box-mastered', months, (p) => cell(p, 'Home in G'));
-await shoot('13-one-box-shape', months, async (p) => { await cell(p, 'Home in E flat'); await button(p, 'Look at the shape').click(); });
-await shoot('14-low-and-high', all(fresh, upTo('basement:A', 'anyOrder', 60, { showing: true })), playTo(6), live);
-await shoot('15-open-strings', all(fresh, upTo('nextDoor:D', 'anyOrder', 60, { showing: true })), playTo(9), live);
-await shoot('21-home-in-e', all(fresh, upTo('home:E', 'anyOrder', 60, { showing: true })), playTo(6), live);
-// How this works. A box and exercise the player has never been shown.
+
+const said = (name, progress, result) => shoot(`12-saved-${name}`, progress, (p) => finish(p, result), quick);
+await said('first-clean-key', game('minor', 'Eb', 'anyStart', 100, false), 'clean');
+await said('second-clean-key', all(fresh, earned('minor', 'inASong', 'A'), rested(), upTo('minor', 'Eb', 'inASong'), tempo('minor', 'inASong', 100), showing('minor', false)), 'clean');
+await said('exercise-done', all(fresh, earned('pentatonic', 'anyOrder', 'Ab', 'Db'), rested(), upTo('pentatonic', 'Gb', 'anyOrder'), tempo('pentatonic', 'anyOrder', 90), showing('pentatonic', false)), 'clean');
+await said('key-already-counted', all(fresh, earned('minor', 'anyStart', 'Eb'), rested(), upTo('minor', 'Eb', 'anyStart'), tempo('minor', 'anyStart', 100), showing('minor', false)), 'clean');
+await said('key-filled-new-shape-next', all(months, upTo('major', 'Eb', 'anyOrder')), 'clean');
+await said('key-filled-and-clean-key', all(fresh, upTo('major', 'Gb', 'anyOrder'), tempo('major', 'anyOrder', 90)), 'clean');
+await said('new-shape-in-another-key', all(fresh, (p) => startPractice(c, p, today), tempo('major', 'anyOrder', 90), (p) => ({ ...p, practice: { ...p.practice, goes: [{ shape: 'major', key: 'G', exercise: 'anyStart', cleanKey: false }] } })), 'clean');
+await said('below-target', null, 'clean');
+await said('now-hide-it', game('minor', 'A', 'anyStart', 70, true), 'clean');
+await said('nearly', null, 'nearly');
+await said('not-yet', game('minorFromThree', 'Gb', 'anyOrder', 80, false), 'notYet');
+await said('not-yet-at-50', game('minorFromThree', 'Gb', 'anyOrder', 50, false), 'notYet');
+await said('return-visit', all(withMastered(fresh, 'majorFromTwo'), rested(), upTo('majorFromTwo', 'Gb', 'anyOrder')), 'notYet');
+await said('practice-over', game('minor', 'Eb', 'inASong', 100, false), 'nearly');
+
+const win = { ...quick, settle: 2200 };
+await shoot('13-mastered', almost('minor', 'Eb', ['major']), (p) => finish(p, 'clean'), win);
+await shoot('13-mastered-minor-from-the-3-g-flat', almost('minorFromThree', 'Gb'), (p) => finish(p, 'clean'), win);
+await shoot('13-mastered-part-way', almost('major', 'Eb'), (p) => finish(p, 'clean'), win);
+await shoot('13-mastered-all-six', almost('minor', 'Eb', SHAPES.filter((s) => s !== 'minor')), (p) => finish(p, 'clean'), win);
+await shoot('13-mastered-lighting-up', almost('minor', 'Eb', ['major']), (p) => finish(p, 'clean'), { ...quick, settle: 600 });
+await shoot('13-mastered-reduce-motion', almost('minor', 'Eb', ['major']), (p) => finish(p, 'clean'), { ...quick, settle: 0, reducedMotion: 'reduce' });
+await shoot('13-all-12-keys', all(withMastered(fresh, 'major'), filled(...c.keyOrder.slice(0, 11)), rested(), upTo('major', 'Gb', 'anyOrder')), (p) => finish(p, 'clean'), win);
+
+// How this works. An exercise the player has never been shown.
 const show = async (p) => { await settle(p); await button(p, 'Show me').click(); };
-const demoAt = (slot) => async (p) => {
-  await start(p);
-  await show(p);
-  await p.waitForTimeout(700 + slot * 600);
-};
-const only1 = (exercise) => (p) => ({ ...p, explained: p.explained.filter((id) => id !== exercise) });
-const first = (box, exercise, more) => all(fresh, upTo(box, exercise, 70, more), only1(exercise));
-const opened = async (p) => button(p, 'How this works').click();
+const demoAt = (slot) => async (p) => { await start(p); await show(p); await p.waitForTimeout(700 + slot * 600); };
+const first = (shape, key, exercise) => all(fresh, upTo(shape, key, exercise), (p) => ({ ...p, explained: p.explained.filter((id) => id !== exercise) }));
+const opened = (p) => button(p, 'How this works').click();
 const still = { ...live, reducedMotion: 'reduce' };
-await shoot('16-how-words-first-ever', never, start);
-await shoot('16-how-words-any-order', first('home:G', 'anyOrder'), start);
-await shoot('16-how-words-in-a-song', first('home:G', 'inASong'), start);
-await shoot('16-how-words-from-today', months, opened);
-await shoot('16-how-words-from-today-in-a-song', months, async (p) => { await opened(p); await settle(p); await button(p, 'In a song').click(); });
-await shoot('16-how-demo-any-start-waiting', never, async (p) => { await start(p); await show(p); }, live);
-await shoot('16-how-demo-any-start', never, demoAt(4), live);
-await shoot('16-how-demo-any-start-end', never, demoAt(17), live);
-await shoot('16-how-demo-shape-hidden', never, async (p) => { await demoAt(3)(p); await button(p, 'Hide the shape').click(); }, live);
-await shoot('16-how-demo-low-and-high', all(never, at('basement:Gb')), demoAt(10), live);
-await shoot('16-how-demo-any-order', first('home:G', 'anyOrder'), demoAt(6), live);
-await shoot('16-how-demo-any-order-end', first('home:G', 'anyOrder'), demoAt(15), live);
-await shoot('16-how-demo-in-a-song', first('home:G', 'inASong'), demoAt(7), live);
-await shoot('16-how-demo-in-a-song-end', first('nextDoor:D', 'inASong'), demoAt(17), live);
-await shoot('16-how-demo-from-today', months, async (p) => { await opened(p); await show(p); await p.waitForTimeout(2500); }, live);
-await shoot('16-how-demo-from-paused', all(fresh, upTo('basement:A', 'inASong', 80)), async (p) => { await playTo(4)(p); await button(p, 'Pause').click(); await settle(p); await opened(p); await show(p); await p.waitForTimeout(5300); }, live);
-await shoot('16-how-reduce-motion-any-start', never, async (p) => { await start(p); await show(p); }, still);
-await shoot('16-how-reduce-motion-any-order', first('home:G', 'anyOrder'), async (p) => { await start(p); await show(p); }, still);
-await shoot('16-how-reduce-motion-in-a-song', first('basement:A', 'inASong'), async (p) => { await start(p); await show(p); }, still);
-await shoot('16-how-reduce-motion-from-today', months, async (p) => { await opened(p); await show(p); }, still);
-await shoot('16-how-first-get-set', never, async (p) => { await start(p); await show(p); await settle(p); await button(p, "I'm ready").click(); await p.waitForTimeout(3500); }, live);
-await shoot('16-how-saved-shape-hidden-again', never, async (p) => { await start(p); await show(p); await settle(p); await button(p, "I'm ready").click(); await p.getByRole('heading', { name: 'How was that?' }).waitFor({ timeout: 60_000 }); await settle(p); await p.locator('.rate').nth(1).click(); }, quick);
+await shoot('14-how-words-first-ever', never, start);
+await shoot('14-how-words-any-order', first('major', 'G', 'anyOrder'), start);
+await shoot('14-how-words-in-a-song', first('major', 'G', 'inASong'), start);
+await shoot('14-how-words-from-today', months, async (p) => { await opened(p); await settle(p); });
+await shoot('14-how-words-from-today-in-a-song', months, async (p) => { await opened(p); await settle(p); await button(p, 'In a song').click(); });
+await shoot('14-how-demo-any-start', never, demoAt(4), live);
+await shoot('14-how-demo-any-start-end', never, demoAt(17), live);
+await shoot('14-how-demo-blues', all(first('blues', 'Gb', 'anyOrder')), demoAt(6), live);
+await shoot('14-how-demo-in-a-song', first('minorFromThree', 'Gb', 'inASong'), demoAt(7), live);
+await shoot('14-how-demo-pentatonic-from-paused', game('pentatonic', 'A', 'inASong', 80, false), async (p) => { await paused(p); await settle(p); await opened(p); await show(p); await p.waitForTimeout(5300); }, live);
+await shoot('14-how-reduce-motion-blues', first('blues', 'Gb', 'anyStart'), async (p) => { await start(p); await show(p); }, still);
+await shoot('14-how-reduce-motion-from-today', months, async (p) => { await opened(p); await show(p); }, still);
+await shoot('14-how-first-get-set', never, async (p) => { await start(p); await throughHow(p); await p.waitForTimeout(3500); }, live);
 await browser.close();
 site.close();

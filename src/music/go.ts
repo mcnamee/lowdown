@@ -97,7 +97,7 @@ export function anyOrderCalls(
   random: Random,
 ): number[] {
   const places = shape.notes.map((_, place) => place);
-  const first = shape.notes.findIndex((n) => n.label === rules.firstCall);
+  const first = shape.notes.findIndex((n) => n.label === shape.sitsOn);
   const maxJump = tempo < rules.freeJumpTempo ? rules.maxSlowJump : places.length;
   for (let attempt = 0; attempt < 10_000; attempt++) {
     const calls = [first];
@@ -146,10 +146,10 @@ function placeOf(shape: Shape, label: string): number {
   return place;
 }
 
-function inASong(c: Curriculum, shape: Shape, slots: number, id: PatternId): Score {
-  const pattern = c.patterns.find((p) => p.id === id);
-  const walks = pattern?.walks[shape.id];
-  if (!pattern || !walks) throw new Error(`No pattern ${id} for ${shape.name}`);
+function inASong(shape: Shape, slots: number, id: PatternId): Score {
+  const pattern = shape.patterns.find((p) => p.id === id);
+  if (!pattern) throw new Error(`No pattern ${id} for ${shape.name}`);
+  const { walks } = pattern;
   const bars = slots / SLOTS_PER_BAR;
   const cues = Array.from({ length: bars }, (_, bar): Cue => {
     const chord = pattern.chords[bar % pattern.chords.length]!;
@@ -170,7 +170,7 @@ export interface GoRequest {
   box: BoxId;
   exercise: ExerciseId;
   tempo: number;
-  /** For in a song. Defaults to the first pattern. */
+  /** For in a song. Defaults to the shape's first pattern. */
   pattern?: PatternId;
 }
 
@@ -186,23 +186,23 @@ export function buildGo(c: Curriculum, { box, exercise, tempo, pattern }: GoRequ
     case 'anyOrder':
       return { ...base, ...anyOrder(c, shape, slots, tempo, random) };
     case 'inASong': {
-      const id = pattern ?? c.patterns[0]!.id;
-      return { ...base, pattern: id, ...inASong(c, shape, slots, id) };
+      const id = pattern ?? shape.patterns[0]!.id;
+      return { ...base, pattern: id, ...inASong(shape, slots, id) };
     }
   }
 }
 
 /**
- * The How this works demo, from section 7 of the curriculum. It is a go in every way, but short, slow
+ * The How this works demo, from the tables in the curriculum. It is a go in every way, but short, slow
  * and the same each time. It ends on its last note, so there is nothing after it.
  */
 export function buildDemo(c: Curriculum, box: BoxId, exercise: ExerciseId, pattern: PatternId): Go {
   const shape = getShape(c, box);
-  const { demoTempo, demoStart, demoNextStart, demoCalls } = c.howThisWorks;
+  const { demoTempo, demoStart, demoNextStart } = c.howThisWorks;
   const score = {
     anyStart: () => runsFrom([demoStart, placeOf(shape, demoNextStart)], shape),
-    anyOrder: () => twiceEach(demoCalls.map((label) => placeOf(shape, label))),
-    inASong: () => inASong(c, shape, 3 * SLOTS_PER_BAR, pattern),
+    anyOrder: () => twiceEach(shape.demoCalls.map((label) => placeOf(shape, label))),
+    inASong: () => inASong(shape, 3 * SLOTS_PER_BAR, pattern),
   }[exercise]();
   const last = exercise === 'anyOrder' ? score.notes.at(-1)!.slot : 2 * SLOTS_PER_BAR;
   return {

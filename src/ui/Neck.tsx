@@ -1,7 +1,7 @@
-import { memo, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { curriculum } from '../data/curriculum.ts';
 import type { BoxId } from '../data/types.ts';
-import { boxName, positions, type Position } from '../music/neck.ts';
+import { boxName, getShape, positions, type Position } from '../music/neck.ts';
 
 export type DotMode = 'now' | 'next' | 'wait';
 
@@ -85,8 +85,11 @@ const inWords = (p: Position) =>
 
 interface NeckProps {
   box: BoxId;
-  /** "one" shows only where the 1 sits. "all" lights every note. "play" lights `now` and `next`. */
-  show: 'one' | 'all' | 'play';
+  /**
+   * "rest" shows only the note the shape sits on. "all" lights every note, and "arrive" does it one by
+   * one from the lowest. "play" lights `now` and `next`.
+   */
+  show: 'rest' | 'all' | 'arrive' | 'play';
   /** Places in the shape, for "play". */
   now?: number | null;
   next?: number | null;
@@ -113,6 +116,7 @@ export function Neck(props: NeckProps) {
 
 function Drawing({ box, show, now = null, next = null, w, h }: NeckProps & { w: number; h: number }) {
   const notes = positions(curriculum, box);
+  const { sitsOn } = getShape(curriculum, box);
   const frets = notes.map((n) => n.fret);
   const low = Math.min(...frets);
   const high = Math.max(...frets, low + 3);
@@ -120,16 +124,16 @@ function Drawing({ box, show, now = null, next = null, w, h }: NeckProps & { w: 
   const open = low === 0;
   const left = 26;
   const foot = 26;
-  const top = show === 'one' ? 6 : Math.min(42, h * 0.15);
+  const top = show === 'rest' ? 6 : Math.min(42, h * 0.15);
   const column = (w - left - 9) / count;
   const row = (h - foot - top) / 4;
   const x = (fret: number) => left + (fret - low + 0.5) * column;
   const y = (string: number) => top + row * (3.5 - string);
   const scale = Math.min(row / 60, column / 66);
-  const visible = notes.map((n, place) => ({ ...n, place })).filter((n) => show !== 'one' || n.label === '1');
+  const visible = notes.map((n, place) => ({ ...n, place })).filter((n) => show !== 'rest' || n.label === sitsOn);
   // The note playing now is drawn last, on top.
   visible.sort((a, b) => Number(a.place === now) - Number(b.place === now));
-  const shown = show === 'one' ? visible : notes;
+  const shown = show === 'rest' ? visible : notes;
 
   const tabWidth = Math.min(78, column - 6);
   const tabHeight = top - 7;
@@ -161,13 +165,13 @@ function Drawing({ box, show, now = null, next = null, w, h }: NeckProps & { w: 
       ))}
       {Array.from({ length: count }, (_, i) => low + i).map((fret) => {
         const finger = notes.find((n) => n.fret === fret)?.finger;
-        const lit = show === 'all' || (now !== null && notes[now]?.fret === fret);
+        const lit = show === 'all' || show === 'arrive' || (now !== null && notes[now]?.fret === fret);
         const l = x(fret) - tabWidth / 2;
         const r = x(fret) + tabWidth / 2;
         const b = 3 + tabHeight;
         return (
           <g key={fret}>
-            {show !== 'one' && finger && finger !== 'open' && (
+            {show !== 'rest' && finger && finger !== 'open' && (
               <>
                 <path
                   d={`M${l} 3H${r}V${b - corner}Q${r} ${b} ${r - corner} ${b}H${l + corner}Q${l} ${b} ${l} ${b - corner}Z`}
@@ -199,7 +203,10 @@ function Drawing({ box, show, now = null, next = null, w, h }: NeckProps & { w: 
             key={label}
             transform={`translate(${x(fret)} ${y(stringIndex)}) scale(${scale * (current ? 1.24 : 1)})`}
           >
-            <Dot label={label} mode={mode} />
+            {show === 'arrive' && <Dot label={label} mode="wait" />}
+            <g className={show === 'arrive' ? 'arrive' : undefined} style={{ '--place': place } as CSSProperties}>
+              <Dot label={label} mode={mode} />
+            </g>
           </g>
         );
       })}

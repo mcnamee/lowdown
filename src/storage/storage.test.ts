@@ -2,17 +2,24 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { curriculum as c } from '../data/curriculum.ts';
-import { applyResult, explain } from '../progress/rules.ts';
+import type { BoxId, ExerciseId } from '../data/types.ts';
+import { chooseKey, startPractice, todaysPractice } from '../progress/practice.ts';
+import { applyResult, isMastered, isShowing, nextPattern, nextTempo } from '../progress/rules.ts';
 import { noProgress, type Progress } from '../progress/types.ts';
 import { makeBackup, readBackup } from './backup.ts';
+// Weeks of practice, written by the two live versions themselves. Never edit these.
+import lastOfOne from './fixtures/version-1.json';
+import lastOfTwo from './fixtures/version-2.json';
 import { migrate, readSaved, toSaved, UnreadableError } from './schema.ts';
 import { loadProgress, replaceProgress, setAsideAndStartFresh, updateProgress } from './store.ts';
 
-const clean = (date: string) => (p: Progress) =>
-  applyResult(c, p, { box: 'home:G', exercise: 'anyStart', tempo: 100, shapeShown: false, result: 'clean', date });
-const some = clean('2026-03-02')(clean('2026-03-01')(noProgress()));
+const clean = (date: string, box: BoxId = 'major:G') => (p: Progress) => {
+  const ready = startPractice(c, p, date);
+  return applyResult(c, ready, ready.practice!, { box, exercise: 'anyStart', tempo: 100, shapeShown: false, result: 'clean', date });
+};
+const some = clean('2026-03-02', 'major:D')(clean('2026-03-01')(noProgress()));
 
-/** Exactly what version 1 of the app writes. Never edit it: it stands for data on a real phone. */
+/** Exactly what version 1 of the app writes after one go. Never edit it: it stands for data on a real phone. */
 const VERSION_1 = `{"version":1,"progress":{"goCount":1,"practiceDays":1,"lastPractised":"2026-03-01","boxes":{"home:G":
 {"showing":false,"lastGo":1,"pattern":"A","exercises":{"anyStart":{"nextTempo":100,"nearlies":0,"cleanDays":["2026-03-01"],
 "bestClean":100}}}},"practice":{"date":"2026-03-01","box":"home:G","goes":[{"exercise":"anyStart","result":"clean",
@@ -21,6 +28,32 @@ const VERSION_1 = `{"version":1,"progress":{"goCount":1,"practiceDays":1,"lastPr
 
 /** The same, from version 2, after How this works for Any start. Never edit it either. */
 const VERSION_2 = VERSION_1.replace('{"version":1,"progress":{', '{"version":2,"progress":{"explained":["anyStart"],');
+
+/** What both become. */
+const VERSION_3: Progress = {
+  explained: [],
+  hadOldNames: true,
+  goCount: 1,
+  practiceDays: 1,
+  lastPractised: '2026-03-01',
+  shapes: {
+    major: {
+      showing: false,
+      pattern: 'A',
+      keys: { G: 1 },
+      exercises: {
+        anyStart: { nextTempo: 100, nearlies: 0, cleanKeys: [{ key: 'G', date: '2026-03-01' }], bestClean: 100 },
+      },
+      masteredBefore: false,
+    },
+  },
+  filledKeys: [],
+  chosenShape: null,
+  waitingShapes: [],
+  run: null,
+  practice: null,
+  last: null,
+};
 
 async function raw(key: string | null, put?: unknown): Promise<unknown> {
   const db = await new Promise<IDBDatabase>((resolve) => {
@@ -37,21 +70,36 @@ async function raw(key: string | null, put?: unknown): Promise<unknown> {
     };
   });
 }
+/** Old records the store has put to one side, by what their name starts with. */
+const kept = async (start: string) => {
+  const names = ((await raw(null)) as string[]).filter((name) => name.startsWith(start));
+  return Promise.all(names.map((name) => raw(name)));
+};
+const fullPhone = () =>
+  vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+    throw new DOMException('full', 'QuotaExceededError');
+  });
 
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory();
+  vi.restoreAllMocks();
 });
 
 describe('versions', () => {
-  it('reads version 1 data', () => {
-    expect(readSaved(JSON.parse(VERSION_1))).toEqual(clean('2026-03-01')(noProgress()));
-  });
-  it('reads version 1 data with every result unchanged, and How this works still to come', () => {
-    const old = JSON.parse(VERSION_1).progress;
-    expect(readSaved(JSON.parse(VERSION_1))).toEqual({ ...old, explained: [] });
+  it('reads version 1 data, with How this works still to come', () => {
+    expect(readSaved(JSON.parse(VERSION_1))).toEqual(VERSION_3);
   });
   it('reads version 2 data', () => {
-    expect(readSaved(JSON.parse(VERSION_2))).toEqual(explain(clean('2026-03-01')(noProgress()), 'anyStart'));
+    expect(readSaved(JSON.parse(VERSION_2))).toEqual({ ...VERSION_3, explained: ['anyStart'] });
+  });
+  it('reads its own data as it is', () => {
+    expect(readSaved(JSON.parse(JSON.stringify(toSaved(some))))).toEqual(some);
+  });
+  it('has nothing to announce to someone who never finished a go', () => {
+    const empty = { goCount: 0, practiceDays: 0, lastPractised: null, boxes: {}, practice: null, last: null };
+    expect(readSaved({ version: 1, progress: empty })).toEqual(noProgress());
+    const setUp = { showing: true, lastGo: 0, pattern: 'A', exercises: {} };
+    expect(readSaved({ version: 1, progress: { ...empty, boxes: { 'home:A': setUp } } })).toEqual(noProgress());
   });
   it('runs each migration in order, from any old version', () => {
     const steps = {
@@ -70,18 +118,184 @@ describe('versions', () => {
   });
 });
 
+/** What was in an old record, worked out here and not by the app. */
+interface OldBox { showing: boolean; lastGo: number; pattern: string; exercises: Partial<Record<ExerciseId, { nextTempo: number; cleanDays: string[]; bestClean: number | null }>> }
+const OLD = { major: 'home', minor: 'basement', majorFromTwo: 'nextDoor' };
+const EXERCISES: ExerciseId[] = ['anyStart', 'anyOrder', 'inASong'];
+
+describe.each([
+  ['the first release', lastOfOne],
+  ['the second release', lastOfTwo],
+])('weeks of results from %s', (_, saved) => {
+  const old = saved.progress as unknown as { boxes: Record<string, OldBox>; goCount: number; practiceDays: number; lastPractised: string; explained?: string[] };
+  const now = readSaved(saved);
+  const boxesOf = (shape: string) =>
+    Object.entries(old.boxes).filter(([id, box]) => id.startsWith(`${shape}:`) && box.lastGo > 0);
+
+  it.each(Object.entries(OLD))('%s keeps everything it had', (shape, was) => {
+    const boxes = boxesOf(was);
+    if (boxes.length === 0) return expect(now.shapes[shape]).toBeUndefined();
+    const mastered = boxes.some(([, box]) => EXERCISES.every((e) => (box.exercises[e]?.cleanDays.length ?? 0) >= 2));
+    if (mastered) expect(isMastered(c, now, shape)).toBe(true);
+    expect(now.shapes[shape]!.masteredBefore).toBe(mastered);
+    for (const e of EXERCISES) {
+      const played = boxes.flatMap(([id, box]) => (box.exercises[e] ? [{ key: id.split(':')[1]!, ...box.exercises[e] }] : []));
+      const after = now.shapes[shape]!.exercises[e]!;
+      const days = played.flatMap(({ key, cleanDays }) => cleanDays.map((date) => ({ key, date })));
+      expect(after.cleanKeys).toHaveLength(Math.min(3, days.length));
+      for (const clean of after.cleanKeys) expect(days).toContainEqual(clean);
+      expect(after.bestClean).toBe(Math.max(...played.map((x) => x.bestClean ?? 0)) || null);
+      expect(nextTempo(c, now, shape, e)).toBe(Math.max(...played.map((x) => x.nextTempo)));
+    }
+    expect(isShowing(c, now, shape)).toBe(!boxes.some(([, box]) => !box.showing));
+    const last = boxes.sort(([, a], [, b]) => b.lastGo - a.lastGo)[0]![1];
+    expect(nextPattern(c, now, shape)).toBe(shape === 'minor' ? 'A' : last.pattern);
+    expect(now.shapes[shape]!.keys).toEqual(Object.fromEntries(boxes.map(([id, box]) => [id.split(':')[1]!, box.lastGo])));
+  });
+
+  it('keeps the days, the count and what was explained, and starts a fresh practice', () => {
+    expect(now).toMatchObject({
+      goCount: old.goCount,
+      practiceDays: old.practiceDays,
+      lastPractised: old.lastPractised,
+      explained: old.explained ?? [],
+      hadOldNames: true,
+      practice: null,
+      last: null,
+    });
+    expect(todaysPractice(c, now, old.lastPractised).goes).toEqual([]);
+  });
+
+  it('fills the keys that were earned', () => {
+    const earned = boxesOf('home').filter(([, box]) => (box.exercises.anyOrder?.cleanDays.length ?? 0) > 0);
+    expect([...now.filledKeys].sort()).toEqual(earned.map(([id]) => id.split(':')[1]!).sort());
+    expect(earned.length).toBeGreaterThan(0);
+  });
+
+  it('is the same after being saved and read again', () => {
+    expect(readSaved(JSON.parse(JSON.stringify(toSaved(now))))).toEqual(now);
+  });
+});
+
+it('weeks of results give the shapes and keys a player would expect', () => {
+  const one = readSaved(lastOfOne);
+  // Any order: six clean days over G, A and D. Any start: three. In a song: one.
+  expect(EXERCISES.map((e) => one.shapes.major!.exercises[e]!.cleanKeys.length)).toEqual([3, 3, 1]);
+  expect([...one.filledKeys].sort()).toEqual(['A', 'D', 'G']);
+  expect(todaysPractice(c, one, '2026-08-20')).toMatchObject({ key: 'Eb', shape: 'minor', visit: false });
+  const two = readSaved(lastOfTwo);
+  expect(c.shapes.filter(({ id }) => isMastered(c, two, id)).map((s) => s.name)).toEqual(['Major scale', 'Minor scale']);
+  expect(todaysPractice(c, two, '2026-10-05')).toMatchObject({ shape: 'pentatonic', visit: false });
+});
+
+describe('converting a box', () => {
+  const box = (change: Partial<OldBox> = {}): OldBox => ({ showing: false, lastGo: 1, pattern: 'B', exercises: {}, ...change });
+  const exercise = (cleanDays: string[], change = {}) => ({ nextTempo: 80, nearlies: 1, cleanDays, bestClean: 80, ...change });
+  const convert = (boxes: Record<string, OldBox>) =>
+    readSaved({
+      version: 2,
+      progress: { explained: [], goCount: 9, practiceDays: 3, lastPractised: '2026-01-09', boxes, practice: null, last: null },
+    });
+  const passed = { anyStart: exercise(['2026-01-01', '2026-01-02']), anyOrder: exercise(['2026-01-01', '2026-01-02']), inASong: exercise(['2026-01-01', '2026-01-02']) };
+
+  it('a mastered box masters its shape, though it has two days and not three', () => {
+    const p = convert({ 'nextDoor:Gb': box({ exercises: passed }) });
+    expect(isMastered(c, p, 'majorFromTwo')).toBe(true);
+    expect(p.shapes.majorFromTwo!.exercises.anyStart!.cleanKeys).toEqual([
+      { key: 'Gb', date: '2026-01-01' },
+      { key: 'Gb', date: '2026-01-02' },
+    ]);
+    // Another shape's box fills no key.
+    expect(p.filledKeys).toEqual([]);
+  });
+  it('a mastered Major scale box fills its key', () => {
+    expect(convert({ 'home:E': box({ exercises: passed }) }).filledKeys).toEqual(['E']);
+  });
+  it('days from different keys add up to a mastered shape, even with no box mastered', () => {
+    const days = (a: string, b: string) => ({ anyStart: exercise([a]), anyOrder: exercise([a]), inASong: exercise([b]) });
+    const p = convert({
+      'basement:A': box({ exercises: days('2026-01-01', '2026-01-01') }),
+      'basement:D': box({ exercises: days('2026-01-02', '2026-01-03') }),
+      'basement:G': box({ exercises: days('2026-01-04', '2026-01-04') }),
+    });
+    expect(isMastered(c, p, 'minor')).toBe(true);
+    expect(p.shapes.minor!.masteredBefore).toBe(false);
+  });
+  it('is hidden if it was hidden in any key', () => {
+    expect(convert({ 'basement:A': box({ showing: true }), 'basement:D': box() }).shapes.minor!.showing).toBe(false);
+    expect(convert({ 'basement:A': box({ showing: true }), 'basement:G': box({ showing: true }) }).shapes.minor!.showing).toBe(true);
+  });
+  it('the Major scale stays hidden if it only showed for open strings', () => {
+    expect(convert({ 'home:F': box({ showing: true }) }).shapes.major!.showing).toBe(false);
+    expect(convert({ 'home:F': box({ showing: true }), 'home:G': box({ showing: true }) }).shapes.major!.showing).toBe(true);
+  });
+  it('the Minor scale starts its new song patterns from A, and the others carry on', () => {
+    const p = convert({ 'basement:A': box({ pattern: 'C' }), 'home:G': box({ lastGo: 5, pattern: 'C' }), 'home:A': box({ lastGo: 2 }) });
+    expect([nextPattern(c, p, 'minor'), nextPattern(c, p, 'major')]).toEqual(['A', 'C']);
+  });
+  it('refuses a box it does not know, rather than drop its results', () => {
+    expect(() => convert({ 'attic:G': box() })).toThrow(UnreadableError);
+    expect(() => convert({ 'home:H': box() })).toThrow(UnreadableError);
+  });
+});
+
 describe('the store', () => {
-  it('moves a version 1 record on without touching it until something is saved', async () => {
-    const old = JSON.parse(VERSION_1);
+  it.each([JSON.parse(VERSION_1), lastOfOne, lastOfTwo])('converts an old record once, and keeps it as it was', async (old) => {
     await raw('progress', old);
-    expect(await loadProgress()).toEqual({ ...old.progress, explained: [] });
-    expect(await raw('progress')).toEqual(old);
-    await updateProgress((p) => explain(p, 'anyStart'));
-    expect(await raw('progress')).toEqual({ version: 2, progress: { ...old.progress, explained: ['anyStart'] } });
+    const loaded = await loadProgress();
+    expect(loaded).toEqual(readSaved(old));
+    expect(await raw('progress')).toEqual(toSaved(loaded));
+    expect(await kept(`version-${old.version}`)).toEqual([old]);
+    // The next open and the next save leave the copy alone.
+    expect(await loadProgress()).toEqual(loaded);
+    await updateProgress(clean('2026-12-01'));
+    expect(await kept('version-')).toEqual([old]);
+  });
+  it('a conversion the phone cannot save still opens, and the old record is untouched', async () => {
+    await raw('progress', lastOfTwo);
+    const full = fullPhone();
+    expect(await loadProgress()).toEqual(readSaved(lastOfTwo));
+    full.mockRestore();
+    expect(await raw(null)).toEqual(['progress']);
+    expect(await raw('progress')).toEqual(lastOfTwo);
+    // The next save does it, with the copy.
+    await updateProgress(clean('2026-12-01'));
+    expect(await raw('progress')).toMatchObject({ version: 3, progress: { goCount: lastOfTwo.progress.goCount + 1 } });
+    expect(await kept('version-2')).toEqual([lastOfTwo]);
+  });
+  it.each([1, 2])('a conversion cut off at write %i leaves the old record as it was', async (writes) => {
+    await raw('progress', lastOfOne);
+    const put = IDBObjectStore.prototype.put;
+    let count = 0;
+    const cutOff = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) {
+      const request = put.apply(this, args);
+      // The app is closed after this write is asked for, and before the phone has it all.
+      if (++count === writes) this.transaction.abort();
+      return request;
+    });
+    expect(await loadProgress()).toEqual(readSaved(lastOfOne));
+    cutOff.mockRestore();
+    expect(await raw(null)).toEqual(['progress']);
+    expect(await raw('progress')).toEqual(lastOfOne);
+    expect(await loadProgress()).toEqual(readSaved(lastOfOne));
+    expect(await kept('version-1')).toEqual([lastOfOne]);
+  });
+  it('a conversion that fails is reported, and the old record is untouched', async () => {
+    const broken = structuredClone(lastOfTwo) as { progress: { boxes: Record<string, unknown> } };
+    broken.progress.boxes['home:G'] = { showing: 'yes' };
+    await raw('progress', broken);
+    await expect(loadProgress()).rejects.toThrow(UnreadableError);
+    await expect(updateProgress(clean('2026-12-01'))).rejects.toThrow(UnreadableError);
+    expect(await raw(null)).toEqual(['progress']);
+    expect(await raw('progress')).toEqual(broken);
+    // Restoring twice keeps it too.
+    await replaceProgress(some);
+    await replaceProgress(noProgress());
+    expect(await kept('set-aside-')).toEqual([broken]);
   });
   it('starts empty and keeps every update', async () => {
     expect(await loadProgress()).toEqual(noProgress());
-    await Promise.all([updateProgress(clean('2026-03-01')), updateProgress(clean('2026-03-02'))]);
+    await Promise.all([updateProgress(clean('2026-03-01')), updateProgress(clean('2026-03-02', 'major:D'))]);
     expect(await loadProgress()).toEqual(some);
   });
   it('changes nothing when a change throws', async () => {
@@ -91,15 +305,13 @@ describe('the store', () => {
   });
   it('reports a failed write and keeps the old data', async () => {
     await replaceProgress(some);
-    const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
-      throw new DOMException('full', 'QuotaExceededError');
-    });
+    const full = fullPhone();
     await expect(updateProgress(clean('2026-04-01'))).rejects.toThrow('full');
-    put.mockRestore();
+    full.mockRestore();
     expect(await loadProgress()).toEqual(some);
   });
   it('leaves data it cannot read alone until the player starts fresh, then keeps a copy', async () => {
-    const bad = { version: 1, progress: { goCount: 'lots' } };
+    const bad = { version: 3, progress: { goCount: 'lots' } };
     await raw('progress', bad);
     await expect(loadProgress()).rejects.toThrow(UnreadableError);
     await expect(updateProgress(clean('2026-03-01'))).rejects.toThrow(UnreadableError);
@@ -117,24 +329,25 @@ describe('the store', () => {
 
 describe('backups', () => {
   const now = new Date('2026-03-02T09:00:00Z');
+  const file = (saved: object) => JSON.stringify({ app: 'lowdown', savedAt: now.toISOString(), ...saved });
+
   it('come back exactly as they were', async () => {
-    const backup = readBackup(c, await makeBackup(some, now).text());
-    expect(backup).toEqual({ savedAt: now, progress: some });
+    const busy = chooseKey(c, some, '2026-03-02', 'Gb');
+    expect(readBackup(c, await makeBackup(busy, now).text())).toEqual({ savedAt: now, progress: busy });
+  });
+  it.each([JSON.parse(VERSION_1), JSON.parse(VERSION_2), lastOfOne, lastOfTwo])('from an older version are converted the same way', (old) => {
+    expect(readBackup(c, file(old))).toEqual({ savedAt: now, progress: readSaved(old) });
   });
 
-  it('from version 1 come back with every result unchanged', () => {
-    const old = JSON.parse(VERSION_1);
-    const text = JSON.stringify({ app: 'lowdown', savedAt: now.toISOString(), ...old });
-    expect(readBackup(c, text)).toEqual({ savedAt: now, progress: { ...old.progress, explained: [] } });
-  });
-
-  const good = () => JSON.parse(JSON.stringify({ app: 'lowdown', savedAt: now.toISOString(), ...toSaved(some) }));
+  const good = () => JSON.parse(file(toSaved(some)));
   type Loose = Record<string, any>;
-  const change = (edit: (file: Loose) => void) => {
-    const file = good();
+  const change = (edit: (file: Loose) => void, from: () => Loose = good) => {
+    const file = from();
     edit(file);
     return JSON.stringify(file);
   };
+  const old = () => JSON.parse(file(JSON.parse(VERSION_2)));
+  const anyStart = (f: Loose) => f.progress.shapes.major.exercises.anyStart;
   it.each<[string, string]>([
     ['empty', ''],
     ['a photo', '\u0089PNG'],
@@ -146,15 +359,22 @@ describe('backups', () => {
     ['no version', change((f) => delete f.version)],
     ['a newer version', change((f) => (f.version = 99))],
     ['no progress', change((f) => delete f.progress)],
-    ['no boxes', change((f) => delete f.progress.boxes)],
-    ['an unknown box', change((f) => (f.progress.boxes['attic:G'] = f.progress.boxes['home:G']))],
-    ['a tempo in words', change((f) => (f.progress.boxes['home:G'].exercises.anyStart.nextTempo = '100'))],
-    ['a date that does not exist', change((f) => (f.progress.boxes['home:G'].exercises.anyStart.cleanDays[0] = '2026-02-31'))],
-    ['one date counted twice', change((f) => (f.progress.boxes['home:G'].exercises.anyStart.cleanDays = ['2026-03-01', '2026-03-01']))],
-    ['an unknown exercise', change((f) => (f.progress.boxes['home:G'].exercises.solo = {}))],
+    ['no shapes', change((f) => delete f.progress.shapes)],
+    ['an unknown shape', change((f) => (f.progress.shapes.attic = f.progress.shapes.major))],
+    ['an unknown shape for today', change((f) => (f.progress.practice.shape = 'attic'))],
+    ['an unknown chosen shape', change((f) => (f.progress.chosenShape = 'attic'))],
+    ['an unknown key', change((f) => f.progress.filledKeys.push('H'))],
+    ['an unknown clean key', change((f) => (anyStart(f).cleanKeys[0].key = 'H'))],
+    ['a tempo in words', change((f) => (anyStart(f).nextTempo = '100'))],
+    ['a date that does not exist', change((f) => (anyStart(f).cleanKeys[0].date = '2026-02-31'))],
+    ['an unknown exercise', change((f) => (f.progress.shapes.major.exercises.solo = {}))],
     ['no list of what was explained', change((f) => delete f.progress.explained)],
-    ['an unknown exercise explained', change((f) => (f.progress.explained = ['solo']))],
+    ['something unknown explained', change((f) => (f.progress.explained = ['solo']))],
     ['an unknown result', change((f) => (f.progress.last.go.result = 'amazing'))],
+    ['an old one with no boxes', change((f) => delete f.progress.boxes, old)],
+    ['an old one with an unknown box', change((f) => (f.progress.boxes['attic:G'] = f.progress.boxes['home:G']), old)],
+    ['an old one with a tempo in words', change((f) => (f.progress.boxes['home:G'].exercises.anyStart.nextTempo = '100'), old)],
+    ['an old one with a bad date', change((f) => (f.progress.boxes['home:G'].exercises.anyStart.cleanDays = ['2026-02-31']), old)],
   ])('refuses %s', (_, text) => {
     expect(() => readBackup(c, text)).toThrow(UnreadableError);
   });

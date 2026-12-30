@@ -1,29 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { curriculum as c } from '../data/curriculum.ts';
-import type { BoxId, ExerciseId } from '../data/types.ts';
-import { boxStatus, changeResult, applyResult, isMastered, isShowing, nextPattern, nextTempo, setShowing, undoResult } from './rules.ts';
+import type { ExerciseId, KeyId, ShapeId } from '../data/types.ts';
+import { DAY, day, goIn, withMastered } from './play.testing.ts';
+import { changeResult, cleanKeys, isMastered, isShowing, marksDone, nextPattern, nextTempo, setShowing, undoResult } from './rules.ts';
 import { localDate, noProgress, type FinishedGo, type Progress } from './types.ts';
 
-const base: FinishedGo = {
-  box: 'home:G',
-  exercise: 'anyStart',
-  tempo: 100,
-  shapeShown: false,
-  result: 'clean',
-  date: '2026-03-01',
-};
-const play = (p: Progress, ...goes: Partial<FinishedGo>[]) =>
-  goes.reduce((now, go) => applyResult(c, now, { ...base, ...go }), p);
-const target = (id: ExerciseId) => c.exercises.find((e) => e.id === id)!.targetTempo;
-const master = (p: Progress, box: BoxId, dates = ['2026-01-01', '2026-01-02']) =>
-  play(p, ...dates.flatMap((date) => c.exercises.map((e) => ({ box, exercise: e.id, tempo: e.targetTempo, date }))));
-const anyStart = (p: Progress) => p.boxes['home:G']!.exercises.anyStart!;
+type Turn = Partial<Omit<FinishedGo, 'box'>> & { shape?: ShapeId; key?: KeyId };
+const play = (p: Progress, ...turns: Turn[]) =>
+  turns.reduce(
+    (now, { shape = 'major', key = 'G', exercise = 'anyStart', date = DAY, ...more }) => goIn(now, shape, key, exercise, date, more),
+    p,
+  );
+const anyStart = (p: Progress) => p.shapes.major!.exercises.anyStart!;
+const keysOf = (p: Progress, shape: ShapeId, exercise: ExerciseId) => cleanKeys(p, shape, exercise).map((k) => k.key).join(' ');
 
 describe('tempo', () => {
-  const next = (...goes: Partial<FinishedGo>[]) => nextTempo(c, play(noProgress(), ...goes), 'home:G', 'anyStart');
+  const next = (...turns: Turn[]) => nextTempo(c, play(noProgress(), ...turns), 'major', 'anyStart');
 
   it('starts at 70, 60 and 70', () => {
-    expect(c.exercises.map((e) => nextTempo(c, noProgress(), 'home:G', e.id))).toEqual([70, 60, 70]);
+    expect(c.exercises.map((e) => nextTempo(c, noProgress(), 'major', e.id))).toEqual([70, 60, 70]);
   });
   it('Clean, hidden, below target: 10 faster, never past the target', () => {
     expect(next({ tempo: 70 })).toBe(80);
@@ -35,9 +30,9 @@ describe('tempo', () => {
     expect(next({ tempo: 120 })).toBe(120);
   });
   it('Clean, showing: the same tempo, then hidden', () => {
-    const p = play(setShowing(c, noProgress(), 'home:G', true), { tempo: 70, shapeShown: true });
-    expect(nextTempo(c, p, 'home:G', 'anyStart')).toBe(70);
-    expect(isShowing(c, p, 'home:G')).toBe(false);
+    const p = play(setShowing(c, noProgress(), 'major', true), { tempo: 70, shapeShown: true });
+    expect(nextTempo(c, p, 'major', 'anyStart')).toBe(70);
+    expect(isShowing(c, p, 'major')).toBe(false);
   });
   it('Nearly: the same once, slower the second time, then counts again from zero', () => {
     const n = { tempo: 80, result: 'nearly' } as const;
@@ -56,132 +51,171 @@ describe('tempo', () => {
     expect(next({ tempo: 80, result: 'notYet' })).toBe(70);
     expect(next({ tempo: 50, result: 'notYet' })).toBe(50);
   });
-  it('is remembered for each exercise in each box', () => {
-    const p = play(noProgress(), { tempo: 80 }, { tempo: 60, exercise: 'anyOrder' }, { tempo: 70, box: 'home:A' });
-    expect(nextTempo(c, p, 'home:G', 'anyStart')).toBe(90);
-    expect(nextTempo(c, p, 'home:G', 'anyOrder')).toBe(70);
-    expect(nextTempo(c, p, 'home:A', 'anyStart')).toBe(80);
+  it('carries from key to key, but not to another exercise or shape', () => {
+    const p = play(noProgress(), { tempo: 80, key: 'G' }, { tempo: 60, exercise: 'anyOrder', key: 'D' });
+    expect(nextTempo(c, p, 'major', 'anyStart')).toBe(90);
+    expect(nextTempo(c, p, 'major', 'anyOrder')).toBe(70);
+    expect(nextTempo(c, p, 'major', 'inASong')).toBe(70);
+    expect(nextTempo(c, p, 'minor', 'anyStart')).toBe(70);
+  });
+  it('still moves once an exercise has all its clean keys', () => {
+    const p = play(withMastered(noProgress(), 'major'), { result: 'notYet' });
+    expect(nextTempo(c, p, 'major', 'anyStart')).toBe(90);
   });
 });
 
-describe('head start', () => {
-  const passed = play(noProgress(), { date: '2026-03-01' }, { date: '2026-03-02' });
-  it('starts 10 below target in other keys of the same shape', () => {
-    expect(nextTempo(c, passed, 'home:A', 'anyStart')).toBe(90);
+describe('clean keys', () => {
+  it('need a different key and a different date each time', () => {
+    const first = play(noProgress(), { key: 'G' });
+    expect(cleanKeys(first, 'major', 'anyStart')).toEqual([{ key: 'G', date: DAY }]);
+    expect(keysOf(play(first, { key: 'D' }), 'major', 'anyStart')).toBe('G');
+    expect(keysOf(play(first, { key: 'G', date: day(1) }), 'major', 'anyStart')).toBe('G');
+    expect(keysOf(play(first, { key: 'D', date: day(1) }), 'major', 'anyStart')).toBe('G D');
   });
-  it('needs a pass, and is only for that exercise and shape', () => {
-    expect(nextTempo(c, play(noProgress(), {}), 'home:A', 'anyStart')).toBe(70);
-    expect(nextTempo(c, passed, 'home:A', 'anyOrder')).toBe(60);
-    expect(nextTempo(c, passed, 'basement:A', 'anyStart')).toBe(70);
+  it('stop at three', () => {
+    const p = play(noProgress(), ...['G', 'D', 'A', 'F'].map((key, i) => ({ key, date: day(i) })));
+    expect(keysOf(p, 'major', 'anyStart')).toBe('G D A');
   });
-  it('leaves a box that has been played alone', () => {
-    const p = play(noProgress(), { box: 'home:A', tempo: 70, result: 'nearly' }, {}, { date: '2026-03-02' });
-    expect(nextTempo(c, p, 'home:A', 'anyStart')).toBe(70);
+  it('never come from a go with the shape showing, below target, or not Clean', () => {
+    const p = play(noProgress(), { shapeShown: true }, { tempo: 90 }, { tempo: 120, result: 'nearly' }, { result: 'notYet' });
+    expect(anyStart(p).cleanKeys).toEqual([]);
   });
-  it('never goes to an open-string box', () => {
-    expect(nextTempo(c, passed, 'home:F', 'anyStart')).toBe(70);
-    expect(nextTempo(c, passed, 'home:E', 'anyStart')).toBe(70);
+  it('count above target, and in a key with open strings', () => {
+    expect(keysOf(play(noProgress(), { tempo: 110, key: 'E' }), 'major', 'anyStart')).toBe('E');
+  });
+  it('are kept for each exercise by itself, with their own keys and days', () => {
+    const p = play(noProgress(), { key: 'G' }, { key: 'D', exercise: 'anyOrder' }, { key: 'D', date: day(1) });
+    expect([keysOf(p, 'major', 'anyStart'), keysOf(p, 'major', 'anyOrder')]).toEqual(['G D', 'D']);
+    expect(marksDone(c, p, 'major')).toBe(3);
+  });
+  it('from version one can share a key, and new ones still need another', () => {
+    const p = play(noProgress(), { key: 'G' });
+    anyStart(p).cleanKeys.push({ key: 'G', date: day(1) });
+    expect(keysOf(play(p, { key: 'G', date: day(2) }), 'major', 'anyStart')).toBe('G G');
+    expect(keysOf(play(p, { key: 'A', date: day(2) }), 'major', 'anyStart')).toBe('G G A');
+  });
+  it('a phone date turned back is just another date', () => {
+    const p = play(noProgress(), { key: 'G', date: day(5) }, { key: 'D', date: day(2) });
+    expect(keysOf(p, 'major', 'anyStart')).toBe('G D');
   });
 });
 
-describe('clean days and mastered', () => {
-  it('needs two different dates', () => {
-    const twice = play(noProgress(), {}, {});
-    expect(anyStart(twice).cleanDays).toEqual(['2026-03-01']);
-    expect(anyStart(play(twice, { date: '2026-03-02' })).cleanDays).toHaveLength(2);
-  });
-  it('never counts a go with the shape showing, or below target', () => {
-    const p = play(noProgress(), { shapeShown: true }, { tempo: 90 }, { tempo: 120, result: 'nearly' });
-    expect(anyStart(p).cleanDays).toEqual([]);
-  });
-  it('counts a go above target', () => {
-    expect(anyStart(play(noProgress(), { tempo: 110 })).cleanDays).toHaveLength(1);
-  });
-  it('masters a box only when all three exercises have two days', () => {
-    const days = ['2026-03-01', '2026-03-02'];
+describe('mastered', () => {
+  it('takes all three exercises, in three keys on three dates', () => {
     let p = noProgress();
-    const goes = days.flatMap((date) => c.exercises.map((e) => ({ exercise: e.id, tempo: target(e.id), date })));
-    goes.forEach((go, i) => {
-      p = play(p, go);
-      expect(isMastered(c, p, 'home:G')).toBe(i === goes.length - 1);
+    const turns = ['G', 'D', 'A'].flatMap((key, i) => c.exercises.map((e) => ({ exercise: e.id, key, date: day(i) })));
+    turns.forEach((turn, i) => {
+      p = play(p, { shape: 'minor', ...turn });
+      expect(isMastered(c, p, 'minor')).toBe(i === turns.length - 1);
     });
-    expect(boxStatus(c, p, 'home:G')).toBe('mastered');
+    expect(marksDone(c, p, 'minor')).toBe(9);
+    expect(isMastered(c, p, 'major')).toBe(false);
   });
-  it('is not mastered by six clean goes on one date, or two dates with the shape showing', () => {
-    expect(isMastered(c, master(noProgress(), 'home:G', ['2026-03-01', '2026-03-01']), 'home:G')).toBe(false);
-    const shown = c.exercises.flatMap((e) =>
-      ['2026-03-01', '2026-03-02'].map((date) => ({ exercise: e.id, tempo: 100, date, shapeShown: true })),
-    );
-    expect(isMastered(c, play(noProgress(), ...shown), 'home:G')).toBe(false);
+  it('does not need the same keys or days for each exercise', () => {
+    const at = (exercise: ExerciseId, keys: string, from: number) =>
+      keys.split(' ').map((key, i) => ({ shape: 'blues', exercise, key, date: day(from + i) }));
+    expect(isMastered(c, play(noProgress(), ...at('anyStart', 'G D A', 0), ...at('anyOrder', 'F C E', 5), ...at('inASong', 'B D F', 9)), 'blues')).toBe(true);
   });
-  it('stays mastered after a miss on a return visit, while the tempo still drops', () => {
-    const p = master(noProgress(), 'home:G');
-    const after = play(p, { result: 'notYet', date: '2026-03-09' });
-    expect(boxStatus(c, after, 'home:G')).toBe('mastered');
-    expect(anyStart(after).cleanDays).toEqual(anyStart(p).cleanDays);
-    expect(nextTempo(c, after, 'home:G', 'anyStart')).toBe(90);
+  it('stays after a miss, while the tempo still drops', () => {
+    const p = withMastered(noProgress(), 'minor');
+    const after = play(p, { shape: 'minor', result: 'notYet', date: day(9) });
+    expect(isMastered(c, after, 'minor')).toBe(true);
+    expect(cleanKeys(after, 'minor', 'anyStart')).toEqual(cleanKeys(p, 'minor', 'anyStart'));
+    expect(nextTempo(c, after, 'minor', 'anyStart')).toBe(90);
   });
   it('keeps the best clean tempo from hidden goes only', () => {
-    const p = play(noProgress(), { tempo: 80 }, { tempo: 130, shapeShown: true }, { tempo: 70 }, { tempo: 90, result: 'nearly' });
+    const p = play(noProgress(), { tempo: 80 }, { tempo: 130, shapeShown: true }, { tempo: 70, key: 'D' }, { tempo: 90, result: 'nearly' });
     expect(anyStart(p).bestClean).toBe(80);
   });
 });
 
-describe('showing the shape', () => {
-  it('starts hidden, except new shapes and the six open-string boxes', () => {
-    const showing = c.boxes.filter((b) => b.shape === 'home').map((b) => `home:${b.key}` as BoxId);
-    expect(showing.filter((b) => isShowing(c, noProgress(), b)).sort()).toEqual(['home:E', 'home:F']);
-    expect(isShowing(c, noProgress(), 'basement:A')).toBe(true);
-    const p = play(noProgress(), { box: 'basement:A', tempo: 70, result: 'nearly', shapeShown: true });
-    expect(isShowing(c, p, 'basement:A')).toBe(true);
-    expect(isShowing(c, p, 'basement:D')).toBe(false);
-    expect(isShowing(c, p, 'basement:G')).toBe(true);
-    expect(isShowing(c, p, 'nextDoor:G')).toBe(true);
+describe('the key ring', () => {
+  const order = { exercise: 'anyOrder' } as const;
+  it('fills with the Major scale, Any order, Clean at 90, hidden', () => {
+    expect(play(noProgress(), order).filledKeys).toEqual(['G']);
+    expect(play(noProgress(), { ...order, tempo: 100, key: 'F' }).filledKeys).toEqual(['F']);
   });
-  it('hides for all exercises after the first Clean, and can be switched on again', () => {
-    const p = play(noProgress(), { box: 'basement:A', tempo: 70, shapeShown: true });
-    expect(isShowing(c, p, 'basement:A')).toBe(false);
-    expect(isShowing(c, setShowing(c, p, 'basement:A', true), 'basement:A')).toBe(true);
+  it.each<[string, Turn]>([
+    ['another exercise', { exercise: 'anyStart' }],
+    ['another shape', { shape: 'minor' }],
+    ['below 90', { tempo: 80 }],
+    ['the shape showing', { shapeShown: true }],
+    ['Nearly', { result: 'nearly' }],
+  ])('does not fill with %s', (_, turn) => {
+    expect(play(noProgress(), { ...order, ...turn }).filledKeys).toEqual([]);
   });
-  it('switching it on does not start the box', () => {
-    expect(boxStatus(c, setShowing(c, noProgress(), 'home:A', true), 'home:A')).toBe('notStarted');
+  it('fills after the exercise has all its clean keys, and never empties', () => {
+    const keys = c.keyOrder.map((key, i) => ({ ...order, key, date: day(i) }));
+    const p = play(noProgress(), ...keys);
+    expect(p.filledKeys).toEqual(c.keyOrder);
+    expect(play(p, { ...order, result: 'notYet' }).filledKeys).toHaveLength(12);
+    expect(play(p, order).filledKeys).toHaveLength(12);
+  });
+  it('fills more than one key in a day', () => {
+    expect(play(noProgress(), order, { ...order, key: 'D' }).filledKeys).toEqual(['G', 'D']);
   });
 });
 
-it('song patterns move on after each Clean only: A, B, C, A', () => {
+describe('showing the shape', () => {
+  it('starts hidden for the Major scale, and showing for the rest', () => {
+    expect(c.shapes.filter(({ id }) => isShowing(c, noProgress(), id)).map((s) => s.name)).toEqual([
+      'Minor scale',
+      'Major pentatonic',
+      'Blues scale',
+      'Major from the 2',
+      'Minor from the 3',
+    ]);
+  });
+  it('stays until the first Clean in any exercise, then hides in every key and exercise', () => {
+    const p = play(noProgress(), { shape: 'minor', tempo: 70, shapeShown: true, result: 'nearly' });
+    expect(isShowing(c, p, 'minor')).toBe(true);
+    const q = play(p, { shape: 'minor', exercise: 'anyOrder', tempo: 60, shapeShown: true });
+    expect(isShowing(c, q, 'minor')).toBe(false);
+    expect(isShowing(c, setShowing(c, q, 'minor', true), 'minor')).toBe(true);
+  });
+});
+
+it('song patterns move on after each Clean only, for each shape: A, B, C, A', () => {
   let p = noProgress();
-  const seen = [nextPattern(c, p, 'home:G')];
-  for (const result of ['clean', 'nearly', 'notYet', 'clean', 'clean'] as const) {
-    p = play(p, { exercise: 'inASong', result });
-    seen.push(nextPattern(c, p, 'home:G'));
+  const seen = [nextPattern(c, p, 'major')];
+  for (const [i, result] of (['clean', 'nearly', 'notYet', 'clean', 'clean'] as const).entries()) {
+    p = play(p, { exercise: 'inASong', result, key: c.keyOrder[i]! });
+    seen.push(nextPattern(c, p, 'major'));
   }
   expect(seen.join('')).toBe('ABBBCA');
-  expect(nextPattern(c, play(noProgress(), {}), 'home:G')).toBe('A');
+  expect(nextPattern(c, p, 'minor')).toBe('A');
 });
 
 describe('changing a result', () => {
   it('gives exactly what the new answer would have given', () => {
-    const start = play(noProgress(), { tempo: 80 }, { date: '2026-03-02', box: 'home:A' });
-    for (const first of ['clean', 'nearly', 'notYet'] as const)
-      for (const second of ['clean', 'nearly', 'notYet'] as const) {
-        const go = { date: '2026-03-03', exercise: 'inASong', result: first } as const;
-        expect(changeResult(c, play(start, go), second)).toEqual(play(start, { ...go, result: second }));
-      }
+    const start = play(noProgress(), { tempo: 80 }, { shape: 'minor' });
+    for (const exercise of ['anyOrder', 'inASong'] as const)
+      for (const shape of ['major', 'minor'])
+        for (const first of ['clean', 'nearly', 'notYet'] as const)
+          for (const second of ['clean', 'nearly', 'notYet'] as const) {
+            const turn = { exercise, shape, result: first };
+            expect(changeResult(c, play(start, turn), second)).toEqual(play(start, { ...turn, result: second }));
+          }
   });
   it('works on the very first go', () => {
-    expect(undoResult(play(noProgress(), {}))).toEqual(noProgress());
+    expect({ ...undoResult(c, play(noProgress(), {})), practice: null }).toEqual(noProgress());
   });
-  it('can take back the go that mastered a box', () => {
-    const p = changeResult(c, master(noProgress(), 'home:G'), 'nearly');
-    expect(isMastered(c, p, 'home:G')).toBe(false);
+  it('can take back a mastered shape and a filled key', () => {
+    const turns = ['G', 'D', 'A'].flatMap((key, i) =>
+      (['anyStart', 'inASong', 'anyOrder'] as const).map((exercise) => ({ exercise, key, date: day(i) })),
+    );
+    const p = play(noProgress(), ...turns);
+    expect([isMastered(c, p, 'major'), p.filledKeys]).toEqual([true, ['G', 'D', 'A']]);
+    const q = changeResult(c, p, 'nearly');
+    expect([isMastered(c, q, 'major'), q.filledKeys]).toEqual([false, ['G', 'D']]);
   });
 });
 
 it('never changes the progress it is given', () => {
-  const p = master(noProgress(), 'home:G');
+  const p = withMastered(noProgress(), 'major');
   const copy = structuredClone(p);
-  play(p, { result: 'notYet' });
-  changeResult(c, p, 'nearly');
+  changeResult(c, play(p, { result: 'notYet' }), 'nearly');
+  setShowing(c, p, 'major', true);
   expect(p).toEqual(copy);
 });
 

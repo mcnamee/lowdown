@@ -1,0 +1,320 @@
+{
+ "version": 2,
+ "progress": {
+  "explained": [
+   "anyStart",
+   "anyOrder",
+   "inASong"
+  ],
+  "goCount": 233,
+  "practiceDays": 45,
+  "lastPractised": "2026-10-02",
+  "boxes": {
+   "home:G": {
+    "showing": false,
+    "lastGo": 210,
+    "pattern": "A",
+    "exercises": {
+     "anyStart": {
+      "nextTempo": 100,
+      "nearlies": 1,
+      "cleanDays": [
+       "2026-08-11",
+       "2026-08-14"
+      ],
+      "bestClean": 100
+     },
+     "anyOrder": {
+      "nextTempo": 90,
+      "nearlies": 0,
+      "cleanDays": [
+       "2026-08-24",
+       "2026-08-27"
+      ],
+      "bestClean": 90
+     },
+     "inASong": {
+      "nextTempo": 100,
+      "nearlies": 0,
+      "cleanDays": [
+       "2026-08-14",
+       "2026-08-19"
+      ],
+      "bestClean": 100
+     }
+    }
+   },
+   "home:A": {
+    "showing": false,
+    "lastGo": 202,
+    "pattern": "B",
+    "exercises": {
+     "anyStart": {
+      "nextTempo": 100,
+      "nearlies": 0,
+      "cleanDays": [
+       "2026-08-12",
+       "2026-08-25"
+      ],
+      "bestClean": 100
+     },
+     "anyOrder": {
+      "nextTempo": 70,
+      "nearlies": 0,
+      "cleanDays": [
+       "2026-08-07",
+       "2026-08-12"
+      ],
+      "bestClean": 90
+     },
+     "inASong": {
+      "nextTempo": 100,
+      "nearlies": 0,
+      "cleanDays": [
+       "2026-09-16",
+       "2026-09-23"
+      ],
+      "bestClean": 100
+     }
+    }
+   },
+   "home:D": {
+    "showing": false,
+    "lastGo": 233,
+    "pattern": "A",
+    "exercises": {
+     "anyStart": {
+      "nextTempo": 100,
+      "nearlies": 0,
+      "cleanDays": [
+       "2026-08-13",
+       "2026-08-18"
+      ],
+      "bestClean": 100
+     },
+     "anyOrder": {
+      "nextTempo": 90,
+      "nearlies": 0,
+      "cleanDays": [
+       "2026-08-10",
+       "2026-08-18"
+      ],
+      "bestClean": 90
+     },
+     "inASong": {
+      "nextTempo": 100,
+      "nearlies": 0,
+      "cleanDays": [
+       "2026-08-26",
+       "2026-09-09"
+      ],
+      "bestClean": 100
+     }
+    }
+   },
+   "nextDoor:Gb": {
+    "showing": false,
+    "lastGo": 0,
+    "pattern": "A",
+    "exercises": {}
+   },
+   "basement:A": {
+    "showing": false,
+    "lastGo": 231,
+    "pattern": "A",
+    "exercises": {
+     "anyStart": {
+      "nextTempo": 100,
+      "nearlies": 0,
+      "cleanDays": [
+       "2026-09-24",
+       "2026-10-01"
+      ],
+      "bestClean": 100
+     },
+     "anyOrder": {
+      "nextTempo": 90,
+      "nearlies": 0,
+      "cleanDays": [
+       "2026-09-17",
+       "2026-10-01"
+      ],
+      "bestClean": 90
+     },
+     "inASong": {
+      "nextTempo": 100,
+      "nearlies": 1,
+      "cleanDays": [
+       "2026-09-10",
+       "2026-09-17"
+      ],
+      "bestClean": 100
+     }
+    }
+   },
+   "home:F": {
+    "showing": false,
+    "lastGo": 221,
+    "pattern": "C",
+    "exercises": {
+     "anyStart": {
+      "nextTempo": 100,
+      "nearlies": 0,
+      "cleanDays": [
+       "2026-09-21",
+       "2026-09-29"
+      ],
+      "bestClean": 100
+     },
+     "anyOrder": {
+      "nextTempo": 90,
+      "nearlies": 0,
+      "cleanDays": [
+       "2026-09-21",
+       "2026-09-29"
+      ],
+      "bestClean": 90
+     },
+     "inASong": {
+      "nextTempo": 100,
+      "nearlies": 1,
+      "cleanDays": [
+       "2026-09-14",
+       "2026-09-21"
+      ],
+      "bestClean": 100
+     }
+    }
+   },
+   "basement:G": {
+    "showing": false,
+    "lastGo": 227,
+    "pattern": "B",
+    "exercises": {
+     "anyStart": {
+      "nextTempo": 90,
+      "nearlies": 0,
+      "cleanDays": [],
+      "bestClean": 80
+     },
+     "anyOrder": {
+      "nextTempo": 90,
+      "nearlies": 0,
+      "cleanDays": [],
+      "bestClean": 80
+     },
+     "inASong": {
+      "nextTempo": 100,
+      "nearlies": 0,
+      "cleanDays": [
+       "2026-09-30"
+      ],
+      "bestClean": 100
+     }
+    }
+   },
+   "nextDoor:D": {
+    "showing": false,
+    "lastGo": 217,
+    "pattern": "C",
+    "exercises": {
+     "anyStart": {
+      "nextTempo": 70,
+      "nearlies": 0,
+      "cleanDays": [],
+      "bestClean": null
+     },
+     "anyOrder": {
+      "nextTempo": 60,
+      "nearlies": 1,
+      "cleanDays": [],
+      "bestClean": 60
+     },
+     "inASong": {
+      "nextTempo": 90,
+      "nearlies": 0,
+      "cleanDays": [],
+      "bestClean": 80
+     }
+    }
+   }
+  },
+  "practice": {
+   "date": "2026-10-02",
+   "box": "home:D",
+   "goes": [
+    {
+     "exercise": "anyStart",
+     "result": "clean",
+     "countedClean": false
+    },
+    {
+     "exercise": "anyOrder",
+     "result": "clean",
+     "countedClean": false
+    }
+   ],
+   "done": false
+  },
+  "last": {
+   "go": {
+    "box": "home:D",
+    "exercise": "anyOrder",
+    "tempo": 80,
+    "shapeShown": false,
+    "result": "clean",
+    "date": "2026-10-02"
+   },
+   "before": {
+    "practiceDays": 45,
+    "lastPractised": "2026-10-02",
+    "practice": {
+     "date": "2026-10-02",
+     "box": "home:D",
+     "goes": [
+      {
+       "exercise": "anyStart",
+       "result": "clean",
+       "countedClean": false
+      }
+     ],
+     "done": false
+    },
+    "box": {
+     "showing": false,
+     "lastGo": 232,
+     "pattern": "A",
+     "exercises": {
+      "anyStart": {
+       "nextTempo": 100,
+       "nearlies": 0,
+       "cleanDays": [
+        "2026-08-13",
+        "2026-08-18"
+       ],
+       "bestClean": 100
+      },
+      "anyOrder": {
+       "nextTempo": 80,
+       "nearlies": 0,
+       "cleanDays": [
+        "2026-08-10",
+        "2026-08-18"
+       ],
+       "bestClean": 90
+      },
+      "inASong": {
+       "nextTempo": 100,
+       "nearlies": 0,
+       "cleanDays": [
+        "2026-08-26",
+        "2026-09-09"
+       ],
+       "bestClean": 100
+      }
+     }
+    }
+   }
+  }
+ }
+}

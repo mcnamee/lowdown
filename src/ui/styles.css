@@ -162,6 +162,18 @@ dd {
     margin-top: -8px;
   }
 }
+/* Keeps scrolled words out from under the clock. */
+.light::before,
+.saved::before {
+  content: '';
+  position: sticky;
+  top: calc(-1 * max(10px, var(--safe-top)));
+  z-index: 4;
+  flex: none;
+  height: max(10px, var(--safe-top));
+  margin: calc(-1 * max(10px, var(--safe-top))) -16px -12px;
+  background: inherit;
+}
 /* Fills the sides on anything wider than a phone. */
 html:has(.light) {
   background: var(--cream);
@@ -214,7 +226,6 @@ html:has(.saved) body {
 }
 .d,
 .p,
-.day-note,
 .steps p,
 .rate span {
   text-wrap: balance;
@@ -327,26 +338,13 @@ html:has(.saved) body {
   width: 40px;
   flex: none;
 }
-.days {
-  display: flex;
-  gap: 10px;
-}
-.days i {
-  flex: 1;
-  height: 22px;
-  border-radius: 99px;
-  box-shadow: inset 0 0 0 3.5px currentColor;
-}
-.days .on {
-  background: currentColor;
-}
 .note {
   text-align: center;
   font-weight: 600;
 }
 .note,
 .ask {
-  scroll-margin-bottom: 90px;
+  scroll-margin-bottom: calc(80px + max(8px, var(--safe-bottom)));
 }
 [hidden] {
   display: none !important;
@@ -403,6 +401,147 @@ html:has(.saved) body {
   margin-top: 8px;
 }
 
+/* Small parts used on several screens */
+.glyph {
+  flex: none;
+}
+.nine {
+  display: grid;
+  gap: 6px;
+}
+.nine span {
+  display: flex;
+  gap: 4px;
+}
+/* Flat bars, so they never read as zeros. */
+.nine i {
+  width: 14px;
+  height: 8px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1.75px currentColor;
+}
+.nine .on {
+  background: currentColor;
+}
+.nine.in-line {
+  display: flex;
+}
+.nine.in-line span {
+  gap: 2px;
+}
+.nine.in-line i {
+  width: 9px;
+  height: 7px;
+  border-radius: 2.5px;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+.key-marks {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  color: var(--green);
+}
+.key-marks i {
+  display: grid;
+  place-items: center;
+  height: 36px;
+  border-radius: 99px;
+  font-style: normal;
+  font-size: 18px;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 3px currentColor;
+}
+.key-marks .on {
+  background: var(--green);
+  color: var(--cream);
+  box-shadow: none;
+}
+.on-the-six {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 5px 0 10px;
+  border-radius: 99px;
+  font-size: 16px;
+  font-weight: 650;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 2px var(--lilac);
+  color: var(--lilac);
+}
+/* Small to look at, and big enough to tap. */
+.on-the-six::after {
+  content: '';
+  position: absolute;
+  inset: -9px -4px;
+}
+.on-the-six b {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 99px;
+  font: 700 14px/1 var(--text);
+  background: var(--lilac);
+  color: var(--ink);
+}
+.list {
+  padding: 4px 16px;
+}
+.shape-row {
+  display: grid;
+  grid-template-columns: 54px 1fr auto;
+  gap: 14px;
+  align-items: center;
+  width: 100%;
+  min-height: 61px;
+  text-align: left;
+}
+.shape-row + .shape-row {
+  border-top: 2px solid var(--moss);
+}
+.shape-row b {
+  display: block;
+  font-size: 22px;
+  white-space: nowrap;
+}
+.shape-row small {
+  display: block;
+  font-size: 16px;
+  font-weight: 550;
+}
+.shape-row .tick {
+  width: 34px;
+  margin: 0 7px;
+}
+.list.big .shape-row {
+  min-height: 84px;
+}
+.ring-text {
+  font-family: var(--text);
+  font-weight: 650;
+  text-anchor: middle;
+}
+.ring-tile {
+  padding: 16px 8px 18px;
+  text-align: center;
+}
+.ring-tile h2 {
+  font-size: 30px;
+  color: var(--green);
+  margin-bottom: 10px;
+}
+.ring-tile .p {
+  margin: 10px 10px 0;
+  font-weight: 550;
+}
+.key-ring {
+  width: 100%;
+  max-width: 342px;
+  margin: 0 auto;
+}
+
 /* Today */
 .top {
   display: flex;
@@ -411,118 +550,187 @@ html:has(.saved) body {
   padding: 2px 4px;
   color: var(--green);
 }
+.top .btn2 {
+  width: auto;
+  min-height: 44px;
+  padding: 0 14px;
+}
 .today {
   flex: 1 0 auto !important;
   display: flex;
   flex-direction: column;
   padding: 20px 20px 18px;
 }
+.today header {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  font-size: 18px;
+  font-weight: 600;
+}
+.today header p:first-child {
+  grid-column: 1 / -1;
+}
 .today h1 {
-  font-size: 36px;
-  letter-spacing: -0.02em;
+  font-size: 52px;
+  white-space: nowrap;
 }
-.box-name {
-  font-size: 20px;
-  font-weight: 650;
-  margin-top: 10px;
+.today h1 + p {
+  font-size: 16px;
+  padding-bottom: 7px;
 }
-.day-note {
+.parts {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  margin: 8px 0 12px;
+}
+.parts li {
+  display: grid;
+  grid-template-columns: 66px 1fr;
+  gap: 14px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 2px solid var(--moss);
+}
+.parts div > b {
+  display: block;
+  font-size: 26px;
+  line-height: 1.08;
+  white-space: nowrap;
+}
+.parts p {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-}
-.day-note .tick {
-  width: 20px;
-}
-.trouble {
-  display: grid;
-  gap: 8px;
-  margin-top: 4px;
-}
-.today .note {
-  text-align: left;
-}
-.tempos {
-  display: grid;
-  gap: 9px;
-  margin: auto 0;
-  padding: 14px 0;
-}
-.tempos div {
-  display: flex;
   justify-content: space-between;
-  font-size: 21px;
+  gap: 8px;
+  min-height: 20px;
+  font-size: 16px;
+  font-weight: 550;
+  line-height: 1.2;
+}
+.parts small {
+  font-size: 16px;
   font-weight: 600;
-  border-bottom: 2px solid var(--moss);
-  padding-bottom: 9px;
+  line-height: 1.15;
+  white-space: nowrap;
+  color: var(--lilac);
+}
+.parts .tick {
+  width: 24px;
+  margin: -3px 0;
 }
 .start {
   min-height: 108px;
   font-size: 42px;
 }
-.choices {
+/* With a message under it, Today gives up some height. */
+.told .start {
+  min-height: 84px;
+}
+.told .parts {
+  margin: 0 0 6px;
+}
+.told .parts li {
+  padding: 5px 0;
+}
+.told-tile {
   padding: 12px 14px 14px;
 }
-.keys {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 6px;
+.told-tile p {
+  margin-bottom: 10px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-wrap: balance;
 }
-.keys button,
-.shape-choice button {
-  height: 52px;
-  border-radius: 15px;
-  font-weight: 700;
-  box-shadow: inset 0 0 0 2px var(--cream);
-}
-.keys button {
-  font-size: 22px;
-  line-height: 0.92;
-}
-.keys small {
-  display: block;
-  font-size: 16px;
-  font-weight: 650;
-}
-.choices [aria-pressed='true'] {
+.told-tile .btn2 {
+  min-height: 52px;
+  padding: 0 8px;
+  font-size: 17px;
+  line-height: 1.05;
+  text-wrap: balance;
   background: var(--cream);
   color: var(--green);
-}
-.shape-choice {
-  display: grid;
-  grid-template-columns: auto 1fr 1fr;
-  gap: 8px;
-  align-items: center;
-  margin-top: 12px;
-  font-weight: 650;
-}
-.shape-choice span {
-  margin-right: 6px;
 }
 .small {
   font-size: 16px;
   font-weight: 550;
   text-align: center;
-  margin-top: 8px;
   line-height: 1.2;
 }
 
-/* Today's top button, and How this works */
-.top .btn2 {
-  width: auto;
-  min-height: 44px;
-  padding: 0 14px;
+/* Change key */
+.big-keys {
+  flex: 1 0 auto !important;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding-bottom: 4px;
 }
-.box-name {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+.big-keys button {
+  min-height: 72px;
+  border-radius: var(--r-m);
+  background: var(--green);
+  color: var(--cream);
 }
-.box-name p + p {
+.big-keys b {
+  font-size: 30px;
+  line-height: 1;
+}
+.big-keys small {
+  font: 650 20px var(--text);
+}
+.big-keys span {
+  display: block;
   font-size: 16px;
   font-weight: 600;
 }
+.big-keys [aria-pressed='true'] {
+  background: var(--purple);
+  box-shadow:
+    0 0 0 3px var(--cream),
+    0 0 0 6px var(--purple);
+}
+
+/* Sits on the 6 */
+.new-shape {
+  overflow: hidden auto;
+}
+.new-shape h1 {
+  font-size: 36px;
+}
+.new-shape header .p {
+  font-size: 17px;
+  font-weight: 550;
+}
+/* The neck gives up height first. */
+.new-shape .neck {
+  flex: 1 1 0 !important;
+  min-height: 170px;
+  max-height: 310px;
+}
+.new-shape .neck + .tile {
+  margin-bottom: auto;
+}
+.new-shape h2 {
+  font-size: 26px;
+  margin-bottom: 4px;
+}
+.new-shape .tile {
+  padding: 14px 18px;
+}
+.new-shape .tile p {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 550;
+  line-height: 1.25;
+}
+.new-shape .tile p + p {
+  margin-top: 8px;
+}
+
+/* How this works */
 .how-top {
   display: flex;
   align-items: center;
@@ -556,6 +764,9 @@ html:has(.saved) body {
   font-size: 20px;
   font-weight: 700;
   line-height: 1.3;
+}
+.about-app p + p {
+  margin-top: 8px;
 }
 .steps-to-play h1 {
   font-size: 34px;
@@ -639,27 +850,36 @@ html:has(.saved) body {
 
 /* Playing */
 .bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto;
   align-items: center;
-  justify-content: space-between;
+  column-gap: 8px;
   padding: 0 4px;
-  min-height: 28px;
+  font-size: 16px;
   font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.bar span {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.bar b {
+  font-size: 18px;
+  font-weight: 700;
+}
+.bar > :nth-child(even) {
+  justify-self: end;
+}
+/* On Get set the name is the check that the hand is on the right shape. */
+.bar.big b:first-child {
+  font: 700 24px/1.05 var(--display);
 }
 .pill {
   font-style: normal;
   font-size: 16px;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.1;
   border-radius: 99px;
   box-shadow: inset 0 0 0 2px var(--cream);
-  padding: 3px 11px 4px;
+  padding: 1px 9px 2px;
 }
 .neck {
   flex: 1.1 1 0 !important;
@@ -1001,9 +1221,6 @@ html:has(.saved) body {
 .saved h1 {
   font-size: 64px;
 }
-.saved h1.long {
-  font-size: 44px;
-}
 .saved .pluck {
   margin-top: 10px;
 }
@@ -1020,7 +1237,7 @@ html:has(.saved) body {
 .saved h2.long {
   font-size: 34px;
 }
-.saved .days,
+.saved .key-marks,
 .saved .tile .p {
   margin-top: 12px;
 }
@@ -1036,7 +1253,77 @@ html:has(.saved) body {
   font-size: 40px;
 }
 
-/* Grid */
+/* A shape mastered, and all 12 keys */
+.won h1 {
+  font-size: 40px;
+}
+.won header div {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.won header p {
+  font-size: 22px;
+  font-weight: 600;
+  margin-top: 4px;
+}
+.won .pluck {
+  width: 150px;
+  margin: 0;
+}
+/* Takes the spare height first, up to a point. */
+.won .neck {
+  flex: 999 1 0 !important;
+  min-height: 170px;
+  max-height: 240px;
+}
+.won .tile.purple {
+  padding: 14px 22px;
+}
+.won h2 {
+  margin-top: 2px;
+  font-size: 32px;
+}
+.won .foot .btn {
+  min-height: 92px;
+}
+.won .ring-tile {
+  padding: 9px;
+}
+.won .key-ring {
+  max-width: 300px;
+}
+.six-shapes {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+.six-shapes span {
+  display: grid;
+  gap: 7px;
+  justify-items: center;
+}
+.six-shapes .glyph {
+  width: 100%;
+}
+.six-shapes .tick {
+  width: 26px;
+}
+.six-shapes u {
+  width: 24px;
+  height: 24px;
+  margin: 1px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2.5px var(--cream);
+}
+.six-shapes p {
+  grid-column: 1 / -1;
+  font-size: 20px;
+  font-weight: 650;
+  text-align: center;
+}
+
+/* Progress */
 .heading {
   margin: 2px 4px;
 }
@@ -1047,151 +1334,126 @@ html:has(.saved) body {
   font-weight: 600;
   margin-top: 4px;
 }
-.progress-neck {
-  display: grid;
-  grid-template-columns: 78px repeat(6, 1fr);
-  grid-template-rows: 30px repeat(3, 58px);
-  margin: 0 -4px;
-  padding: 6px 6px 6px 0;
-  border-radius: var(--r-m);
-  background: var(--ink);
-  color: var(--cream);
-}
-.string {
-  display: contents;
-}
-.progress-neck b {
-  align-self: center;
-  margin: 0 -6px;
-  text-align: center;
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  white-space: nowrap;
-}
-.progress-neck em {
-  align-self: center;
-  padding-left: 8px;
-  font-style: normal;
-  font-size: 16px;
-  font-weight: 550;
-  letter-spacing: -0.035em;
-  line-height: 1.1;
-  white-space: nowrap;
-}
-.progress-neck button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  border-right: 2.5px solid var(--fret);
-  background: linear-gradient(var(--sand), var(--sand)) center / 100% 3px no-repeat;
-}
-.progress-neck em + button {
-  border-left: 2.5px solid var(--fret);
-}
-.progress-neck.nut em + button {
-  border-left: 6px solid var(--sand);
-}
-.progress-neck svg {
-  width: 40px;
-  max-width: 98%;
-}
-.legend {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  margin: 0 -4px;
-  padding: 9px 14px;
-  border-radius: var(--r-m);
-  background: var(--ink);
-  color: var(--cream);
-  font-size: 16px;
-  font-weight: 650;
-}
-.legend span {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-}
-.legend svg {
-  width: 24px;
-}
-
-/* One box */
+/* One shape */
 .back {
   justify-content: flex-start;
   align-self: flex-start;
   width: auto;
-  min-height: 56px;
+  min-height: 44px;
   padding-right: 20px;
   color: var(--green);
 }
-.one-box .heading {
-  margin: -4px 2px 4px;
+.shape-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 4px;
 }
-.exercise {
-  flex: 1 0 auto !important;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-content: center;
-  gap: 5px 12px;
-  padding: 16px 20px;
-}
-.exercise h2 {
-  font-size: 28px;
-}
-.exercise p {
-  font-size: 16px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.exercise p:last-child {
-  font-size: 18px;
-  text-align: right;
-}
-.exercise .days {
-  align-self: center;
-  width: 104px;
-  gap: 7px;
-}
-.exercise .days i {
-  height: 20px;
-}
-.exercise.sand .days {
+.shape-top > b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
   color: var(--green);
 }
-.one-box .foot .btn {
-  min-height: 104px;
-  font-size: 36px;
+.shape-top .tick {
+  width: 28px;
+}
+.one-shape .h1 {
+  font-size: 40px;
+}
+.one-shape .neck {
+  flex: none !important;
+  height: 184px;
+}
+.stepper {
+  display: grid;
+  grid-template-columns: 84px 1fr 84px;
+  align-items: center;
+  text-align: center;
+}
+.stepper .btn2 path {
+  stroke: var(--cream);
+}
+.stepper div > b {
+  display: block;
+  font-size: 24px;
+  color: var(--green);
+}
+.stepper small {
+  display: block;
+  font-size: 16px;
+  font-weight: 550;
+  line-height: 1.15;
+}
+.stepper .on-the-six {
+  margin-top: 5px;
+  color: var(--green);
+  box-shadow: inset 0 0 0 2px var(--green);
+}
+.stepper .on-the-six b {
+  background: var(--green);
+  color: var(--cream);
+}
+.flip {
+  transform: scaleX(-1);
+}
+.exercises {
+  padding: 4px 14px;
+}
+.exercises div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  align-items: center;
+  min-height: 62px;
+}
+.exercises div + div {
+  border-top: 2px solid var(--cream);
+}
+.exercises p {
+  font-size: 16px;
+  font-weight: 550;
+  line-height: 1.2;
+}
+.exercises p b {
+  display: block;
+  font-size: 22px;
+  color: var(--green);
+  white-space: nowrap;
+}
+.exercises .key-marks {
+  grid-template-columns: repeat(3, 56px);
+  gap: 6px;
+}
+.exercises .key-marks i {
+  font-size: 17px;
+}
+.showing {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  gap: 8px;
+  align-items: center;
+  color: var(--green);
+}
+.showing b {
+  margin-right: 8px;
+}
+.showing button {
+  height: 52px;
+  border-radius: 15px;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 2.5px var(--green);
+}
+.showing [aria-pressed='true'] {
+  background: var(--green);
+  color: var(--cream);
 }
 
-/* 390 x 844 and 393 x 852 phones. Makes room for the longest messages on Today and Grid. */
+/* 390 x 844 and 393 x 852 phones. */
 @container (max-height: 830px) {
   .today {
     padding: 14px 20px;
-  }
-  .trouble {
-    gap: 4px;
-  }
-  .trouble .btn2 {
-    min-height: 48px;
-  }
-  .small {
-    margin-top: 5px;
-  }
-  .tempos {
-    gap: 6px;
-    padding: 6px 0;
-  }
-  .tempos div {
-    padding-bottom: 6px;
-  }
-  .choices {
-    padding: 10px 14px;
-  }
-  .heading .h1.long {
-    font-size: 27px;
   }
   .ask {
     padding: 12px 14px;
@@ -1219,6 +1481,9 @@ html:has(.saved) body {
   .btn2 {
     min-height: 56px;
   }
+  .back {
+    min-height: 44px;
+  }
   .h1,
   .heading .h1,
   .put {
@@ -1227,9 +1492,6 @@ html:has(.saved) body {
   }
   .heading .p {
     margin-top: 2px;
-  }
-  .heading .h1.long {
-    font-size: 26px;
   }
   .ask {
     padding: 10px 14px;
@@ -1253,60 +1515,16 @@ html:has(.saved) body {
   .notice {
     font-size: 16px;
   }
-  .tempos {
-    gap: 4px;
-    padding: 4px 0 6px;
-  }
-  .tempos div {
-    font-size: 18px;
-    padding-bottom: 3px;
-  }
   .start,
-  .saved .foot .btn,
-  .one-box .foot .btn {
+  .saved .foot .btn {
     min-height: 84px;
   }
   .today {
     padding: 11px 16px 13px;
   }
-  .box-name {
-    margin-top: 5px;
-  }
-  .day-note {
-    margin-top: 1px;
-    font-size: 16px;
-    letter-spacing: -0.015em;
-  }
-  .trouble .btn2 {
-    min-height: 48px;
-  }
-  .today h1,
   .saved h2,
   .saved h2.long {
     font-size: 30px;
-  }
-  .choices {
-    padding: 10px 12px;
-  }
-  .keys button,
-  .shape-choice button {
-    height: 46px;
-  }
-  .shape-choice {
-    margin-top: 8px;
-  }
-  .small {
-    margin-top: 5px;
-  }
-  .progress-neck {
-    grid-template-rows: 26px repeat(3, 46px);
-    padding: 3px 6px 4px 0;
-  }
-  .progress-neck svg {
-    width: 36px;
-  }
-  .legend {
-    padding: 6px 10px;
   }
   .rate {
     min-height: 78px;
@@ -1367,15 +1585,9 @@ html:has(.saved) body {
   .saved .tile {
     padding: 12px 16px;
   }
-  .saved .days,
+  .saved .key-marks,
   .saved .tile .p {
     margin-top: 8px;
-  }
-  .back {
-    min-height: 44px;
-  }
-  .exercise {
-    padding: 10px 16px;
   }
   .intro {
     padding: 16px 18px;
@@ -1388,6 +1600,180 @@ html:has(.saved) body {
   }
   .steps {
     padding: 14px 16px;
+  }
+  .today header {
+    font-size: 17px;
+  }
+  .today h1 {
+    font-size: 42px;
+  }
+  .parts {
+    margin: 4px 0 8px;
+  }
+  .parts li {
+    grid-template-columns: 58px 1fr;
+    gap: 12px;
+    padding: 7px 0;
+  }
+  .parts div > b {
+    font-size: 24px;
+  }
+  .told .start {
+    min-height: 84px;
+  }
+  .told-tile {
+    padding: 10px 12px;
+  }
+  .told-tile p {
+    margin-bottom: 8px;
+    font-size: 17px;
+    line-height: 1.2;
+  }
+  .told-tile .btn2 {
+    min-height: 46px;
+  }
+  .shape-row {
+    grid-template-columns: 50px 1fr auto;
+    gap: 10px;
+    min-height: 54px;
+  }
+  .shape-row b {
+    font-size: 21px;
+  }
+  .list.big .shape-row {
+    min-height: 76px;
+  }
+  .one-shape .h1,
+  .won h1 {
+    font-size: 34px;
+  }
+  .exercises div {
+    min-height: 56px;
+  }
+  .new-shape h1 {
+    font-size: 30px;
+  }
+  .new-shape header .p,
+  .new-shape .tile p {
+    font-size: 16px;
+    line-height: 1.2;
+  }
+  .new-shape .tile {
+    padding: 11px 14px;
+  }
+  .new-shape .tile p + p {
+    margin-top: 5px;
+  }
+  .won header p {
+    font-size: 19px;
+    margin-top: 2px;
+  }
+  .won .pluck {
+    width: 120px;
+  }
+  .won .foot .btn {
+    min-height: 84px;
+  }
+  .won .key-ring {
+    max-width: 290px;
+  }
+  .six-shapes {
+    gap: 6px 8px;
+  }
+  .six-shapes .tick {
+    width: 22px;
+  }
+  .six-shapes u {
+    width: 20px;
+    height: 20px;
+  }
+  .six-shapes p {
+    font-size: 18px;
+  }
+}
+
+/* 375 x 667 phones. */
+@container (max-height: 660px) {
+  .today h1 {
+    font-size: 36px;
+  }
+  .today h1 + p {
+    padding-bottom: 3px;
+  }
+  .parts li {
+    grid-template-columns: 52px 1fr;
+    padding: 4px 0;
+  }
+  .parts div > b {
+    font-size: 22px;
+  }
+  .start {
+    min-height: 72px;
+  }
+  .told .start {
+    min-height: 66px;
+  }
+  .told .parts li {
+    padding: 3px 0;
+  }
+  .told .parts p {
+    min-height: 18px;
+  }
+  .told .on-the-six {
+    height: 22px;
+  }
+  .told .on-the-six::after {
+    inset: -11px -4px;
+  }
+  /* Room for the neck when there are chords, or the shape is open on Paused. */
+  .get-set > div:has(+ .chords) {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+  .get-set h1 {
+    margin-top: 0;
+  }
+  .count.big span {
+    height: 44px;
+  }
+  .paused h1 {
+    font-size: 32px;
+  }
+  .paused .pair .btn2,
+  .show-shape {
+    min-height: 56px;
+  }
+  .how .tile {
+    padding: 13px 16px;
+  }
+  .how .about-app,
+  .steps-to-play li {
+    font-size: 18px;
+  }
+  .steps-to-play ol {
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .saved.won header {
+    margin-top: 0;
+  }
+  .won .tile.purple {
+    padding: 10px 14px;
+  }
+  .won .key-ring {
+    max-width: 230px;
+  }
+  .six-shapes p {
+    display: none;
+  }
+  .six-shapes .glyph {
+    width: 44px;
+  }
+  .six-shapes .tick {
+    width: 20px;
   }
 }
 
@@ -1402,6 +1788,27 @@ html:has(.saved) body {
     }
     to {
       clip-path: inset(0);
+    }
+  }
+  /* A mastered shape lights up from its lowest note, then its tick lands. */
+  .arrive {
+    animation: arrive 160ms ease-out calc(300ms + var(--place) * 80ms) backwards;
+  }
+  .six-shapes .new .tick {
+    animation: land 260ms ease-out 1100ms backwards;
+  }
+  .draws .ring-key {
+    animation: arrive 160ms ease-out calc(var(--place) * 60ms) backwards;
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes land {
+    from {
+      opacity: 0;
+      transform: scale(1.7);
     }
   }
 }

@@ -28,7 +28,7 @@ export function FirstTime({ session, controls, progress }: FirstTimeProps) {
     return (
       <Words
         exercise={go.exercise}
-        app={progress.explained.length === 0}
+        app={!curriculum.exercises.some((e) => progress.explained.includes(e.id))}
         onBack={controls.leave}
         onShow={() => setDemo(true)}
       />
@@ -57,7 +57,7 @@ export function ReadAgain({ progress, go, onClose }: { progress: Progress; go: G
     <Demo
       box={box}
       exercise={exercise}
-      pattern={go?.pattern ?? nextPattern(curriculum, progress, box)}
+      pattern={go?.pattern ?? nextPattern(curriculum, progress, getShape(curriculum, box).id)}
       onBack={() => setDemo(false)}
       done={go ? 'Back to Paused' : 'Back to Today'}
       onDone={onClose}
@@ -65,7 +65,7 @@ export function ReadAgain({ progress, go, onClose }: { progress: Progress; go: G
   );
 }
 
-const Top = ({ title, onBack }: { title: string; onBack(): void }) => (
+export const Top = ({ title, onBack }: { title?: string; onBack(): void }) => (
   <header className="how-top">
     <button className="btn2 back" onClick={onBack}>
       <BackSign />
@@ -77,7 +77,7 @@ const Top = ({ title, onBack }: { title: string; onBack(): void }) => (
 
 interface WordsProps {
   exercise: ExerciseId;
-  /** Say what the app is, too. */
+  /** Say what the app is and how a day goes, too. */
   app: boolean;
   onPick?(exercise: ExerciseId): void;
   onBack(): void;
@@ -99,7 +99,12 @@ function Words({ exercise, app, onPick, onBack, onShow }: WordsProps) {
           ))}
         </div>
       )}
-      {app && <p className="tile cream-tile about-app">{curriculum.howThisWorks.app}</p>}
+      {app && (
+        <section className="tile cream-tile about-app">
+          <p>{curriculum.howThisWorks.app}</p>
+          <p>{curriculum.howThisWorks.day}</p>
+        </section>
+      )}
       <section className="tile purple steps-to-play">
         <h1 className="d">{name}</h1>
         <ol>
@@ -135,7 +140,7 @@ function Demo({ box, exercise, pattern, shape, onBack, done, onDone }: DemoProps
   const settled = useSettled();
   const calm = useReduceMotion();
   const go = useMemo(
-    () => buildDemo(curriculum, box, exercise, pattern ?? curriculum.patterns[0]!.id),
+    () => buildDemo(curriculum, box, exercise, pattern ?? getShape(curriculum, box).patterns[0]!.id),
     [box, exercise, pattern],
   );
   const { slot, again } = useDemo(go, !calm);

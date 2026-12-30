@@ -2,10 +2,11 @@ import type { ReactNode } from 'react';
 import { curriculum } from '../data/curriculum.ts';
 import type { Go } from '../music/go.ts';
 import { getShape } from '../music/neck.ts';
+import type { Summary } from '../progress/summary.ts';
 import type { Result as Answer } from '../progress/types.ts';
 import { CleanSign, NearlySign, NotYetSign, Pluck, Tick } from './art.tsx';
 import { Chord, Dot, Neck } from './Neck.tsx';
-import { Days, keep } from './parts.tsx';
+import { keep, KeyMarks } from './parts.tsx';
 import type { Session, SessionControls } from './useSession.ts';
 import { useSettled } from './useSettled.ts';
 
@@ -48,14 +49,14 @@ export function Result({ session, controls }: { session: Session; controls: Sess
 
 /** What the go asked for. */
 function Called({ go }: { go: Go }) {
-  const { notes } = getShape(curriculum, go.box);
+  const { notes, patterns } = getShape(curriculum, go.box);
   const dot = (place: number, key?: number) => (
     <svg key={key} viewBox="-31 -31 62 62" role="img" aria-label={`note ${notes[place]!.label}`}>
       <Dot label={notes[place]!.label} mode="now" />
     </svg>
   );
   if (go.exercise === 'inASong') {
-    const pattern = curriculum.patterns.find((p) => p.id === go.pattern)!;
+    const pattern = patterns.find((p) => p.id === go.pattern)!;
     return (
       <section className="tile sand called">
         <p className="loop">{pattern.chords.join(' ')}</p>
@@ -91,24 +92,23 @@ interface SavedProps {
 }
 
 export function Saved({ session, controls, showing, onShowShape }: SavedProps) {
-  const { headline, about, next, nextExercise } = session.summary!;
-  const clean = session.answer === 'clean';
+  const { headline, about, next, nextGo } = session.summary!;
   return (
     <main className="screen green saved">
       <header>
-        <h1 className={`d ${headline.length > 10 ? 'long' : ''}`}>{keep(headline)}</h1>
-        {clean && <Pluck />}
+        <h1 className="d">{headline}</h1>
+        {session.answer === 'clean' && <Pluck />}
       </header>
       <section className="tile cream-tile">
-        <p className="label">{keep(about.label)}</p>
+        <p className="label">{about.label}</p>
         <h2 className={`d ${about.tick ? 'long' : ''}`}>
           {about.tick && <Tick on="light" />}
-          <span>{about.title}</span>
+          <span>{keep(about.title)}</span>
         </h2>
-        {about.days !== null && <Days done={about.days} of={curriculum.cleanDaysToPass} />}
+        {about.marks && <KeyMarks keys={about.marks} />}
         {about.lines.map((line) => (
           <p key={line} className="p">
-            {line}
+            {keep(line)}
           </p>
         ))}
         {about.offerShape &&
@@ -120,40 +120,38 @@ export function Saved({ session, controls, showing, onShowShape }: SavedProps) {
             </button>
           ))}
       </section>
-      <section className="tile purple">
-        {next.label && <p className="label">{next.label}</p>}
-        <h2 className="d">{keep(next.title)}</h2>
-        <p className="p">
-          {keep(next.line)}
-          {next.hidesShape && !showing && ' Shape hidden.'}
-        </p>
-      </section>
+      <NextTile next={next} showing={showing} />
       <div className="grow" />
-      <footer className="foot">
-        {nextExercise ? (
-          <button className="btn orange" onClick={controls.nextGo}>
-            Next go
-          </button>
-        ) : (
-          <button className="btn orange" onClick={controls.doneForToday}>
-            Back to Today
-          </button>
-        )}
-        <div className="pair">
-          <button className="btn2 outline" onClick={controls.changeAnswer}>
-            Change result
-          </button>
-          {nextExercise ? (
-            <button className="btn2 outline" onClick={controls.doneForToday}>
-              Done for today
-            </button>
-          ) : (
-            <button className="btn2 outline" onClick={controls.nextGo}>
-              Go again
-            </button>
-          )}
-        </div>
-      </footer>
+      <SavedButtons controls={controls} more={nextGo !== null} />
     </main>
   );
 }
+
+export const NextTile = ({ next, showing }: { next: Summary['next']; showing: boolean }) => (
+  <section className="tile purple">
+    {next.label && <p className="label">{next.label}</p>}
+    <h2 className="d">{keep(next.title)}</h2>
+    {next.lines.map((line) => (
+      <p key={line} className="p">
+        {keep(line)}
+        {next.hidesShape && !showing && ' Shape hidden.'}
+      </p>
+    ))}
+  </section>
+);
+
+export const SavedButtons = ({ controls, more }: { controls: SessionControls; more: boolean }) => (
+  <footer className="foot">
+    <button className="btn orange" onClick={more ? controls.nextGo : controls.doneForToday}>
+      {more ? 'Next go' : 'Back to Today'}
+    </button>
+    <div className="pair">
+      <button className="btn2 outline" onClick={controls.changeAnswer}>
+        Change result
+      </button>
+      <button className="btn2 outline" onClick={more ? controls.doneForToday : controls.nextGo}>
+        {more ? 'Done for today' : 'Go again'}
+      </button>
+    </div>
+  </footer>
+);

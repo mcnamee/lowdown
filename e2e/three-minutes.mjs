@@ -31,6 +31,8 @@ let total = 0;
 let worstHit = 0;
 let worstScreen = 0;
 let leastEarly = Infinity;
+let late = 0;
+let seen = 0;
 while (total < 180) {
   await page.getByRole('heading', { name: 'How was that?' }).waitFor({ timeout: 120_000 });
   const { hits, lit } = await page.evaluate(() => ({ hits: window.hits.splice(0), lit: window.lit.splice(0) }));
@@ -41,6 +43,8 @@ while (total < 180) {
   assert.ok(Math.abs(slot - 30 / Math.round(30 / slot)) < 1e-9, 'a whole tempo');
   worstHit = Math.max(worstHit, ...times.slice(4).map((t, i) => Math.abs(t - zero - i * slot)));
   worstScreen = Math.max(worstScreen, ...lit.map((t, i) => Math.abs(t - zero - i * slot)));
+  late += lit.filter((t, i) => Math.abs(t - zero - i * slot) >= 0.05).length;
+  seen += lit.length;
   leastEarly = Math.min(leastEarly, ...hits.slice(4).map((h) => h.early));
   assert.equal(lit.length, 128, 'every eighth was lit');
   total += 128 * slot;
@@ -53,7 +57,9 @@ while (total < 180) {
   await page.locator('.rate').nth(1).click();
   await button(page, 'Next go').click();
 }
-assert.ok(worstHit < 0.001);
-assert.ok(worstScreen < 0.05);
+const ms = (seconds) => `${(seconds * 1000).toFixed(1)} ms`;
+assert.ok(worstHit < 0.001, `a hit was ${ms(worstHit)} out`);
+// Usually up to 40 ms here, so one dropped frame fails it. Run it with nothing else going.
+assert.ok(worstScreen < 0.05, `the screen was ${ms(worstScreen)} out, on ${late} of ${seen} eighths`);
 await browser.close();
 site.close();

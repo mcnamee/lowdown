@@ -1,5 +1,18 @@
-import type { BoxId, ExerciseId } from '../data/types.ts';
-import type { BoxProgress, ExerciseProgress, FinishedGo, LocalDate, Practice, Progress, Result } from '../progress/types.ts';
+import type {
+  CleanKey,
+  ExerciseProgress,
+  FinishedGo,
+  PlayedGo,
+  Practice,
+  Progress,
+  Run,
+  ShapeProgress,
+  Topic,
+} from '../progress/types.ts';
+import { bool, boxId, date, exerciseId, list, object, orNull, record, result, tempo, text, UnreadableError, whole } from './readers.ts';
+import { fromVersionTwo } from './versionTwo.ts';
+
+export { UnreadableError } from './readers.ts';
 
 /**
  * Saved data carries a version. To change the format:
@@ -7,26 +20,19 @@ import type { BoxProgress, ExerciseProgress, FinishedGo, LocalDate, Practice, Pr
  * 2. Add migrations[old version], which turns that version's data into the next one's.
  * 3. Keep the old fixtures in storage.test.ts and add a new one. Never edit an old migration.
  */
-export const CURRENT_VERSION = 2;
+export const CURRENT_VERSION = 3;
 
 type Migration = (progress: unknown) => unknown;
 const migrations: Record<number, Migration> = {
   // How this works arrived. Nobody had seen it, whatever they had played.
   1: (progress) => ({ ...(progress as object), explained: [] }),
+  // Results are kept for each shape, not for each shape in each key.
+  2: fromVersionTwo,
 };
 
 export interface Saved {
   version: number;
   progress: unknown;
-}
-
-export class UnreadableError extends Error {
-  readonly reason: 'invalid' | 'newer';
-  constructor(reason: 'invalid' | 'newer', detail: string) {
-    super(detail);
-    this.name = 'UnreadableError';
-    this.reason = reason;
-  }
 }
 
 export function migrate(saved: unknown, steps = migrations, current = CURRENT_VERSION): unknown {
@@ -40,11 +46,15 @@ export function migrate(saved: unknown, steps = migrations, current = CURRENT_VE
     try {
       data = step(data);
     } catch (error) {
+      if (error instanceof UnreadableError) throw error;
       throw new UnreadableError('invalid', `Migration from version ${v} failed: ${String(error)}`);
     }
   }
   return data;
 }
+
+/** Whether saved data is from an older version of the app. */
+export const isOld = (saved: unknown): boolean => (saved as Saved).version < CURRENT_VERSION;
 
 /** Migrates and checks saved data. Throws UnreadableError rather than guess. */
 export const readSaved = (saved: unknown): Progress => readProgress(migrate(saved));
@@ -53,66 +63,45 @@ export const toSaved = (progress: Progress): Saved => ({ version: CURRENT_VERSIO
 
 // Readers. Each copies only the fields it knows and checks them on the way.
 
-function fail(what: string): never {
-  throw new UnreadableError('invalid', `Bad ${what}`);
+function topic(value: unknown): Topic {
+  return value === 'sitsOnTheSix' || value === 'newNames' ? value : exerciseId(value);
 }
 
-function object(value: unknown, what: string): Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) fail(what);
-  return value as Record<string, unknown>;
+function cleanKey(value: unknown): CleanKey {
+  const clean = object(value, 'clean key');
+  return { key: text(clean.key, 'key'), date: date(clean.date) };
 }
-
-const list = (value: unknown, what: string): unknown[] => (Array.isArray(value) ? value : fail(what));
-
-const whole = (value: unknown, what: string, min = 0, max = Number.MAX_SAFE_INTEGER): number =>
-  Number.isSafeInteger(value) && (value as number) >= min && (value as number) <= max ? (value as number) : fail(what);
-
-const bool = (value: unknown, what: string): boolean => (typeof value === 'boolean' ? value : fail(what));
-
-const oneOf = <T extends string>(options: readonly T[], value: unknown, what: string): T =>
-  options.includes(value as T) ? (value as T) : fail(what);
-
-// Wider than the app's own limits, so changing those never makes old data unreadable.
-const tempo = (value: unknown): number => whole(value, 'tempo', 1, 400);
-
-function date(value: unknown): LocalDate {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) fail('date');
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value) ? value : fail('date');
-}
-
-const orNull = <T>(value: unknown, read: (value: unknown) => T): T | null => (value === null ? null : read(value));
-
-const EXERCISES: readonly ExerciseId[] = ['anyStart', 'anyOrder', 'inASong'];
-const RESULTS: readonly Result[] = ['clean', 'nearly', 'notYet'];
-const exerciseId = (value: unknown) => oneOf(EXERCISES, value, 'exercise');
-const result = (value: unknown) => oneOf(RESULTS, value, 'result');
-
-// A practice needs a box the app can open, and boxes are only ever added, so this checks the form alone.
-const boxId = (value: unknown): BoxId =>
-  typeof value === 'string' && /^[A-Za-z]+:[A-Za-z]+$/.test(value) ? (value as BoxId) : fail('box');
 
 function exerciseProgress(value: unknown): ExerciseProgress {
   const e = object(value, 'exercise progress');
-  const cleanDays = list(e.cleanDays, 'clean days').map(date);
-  if (new Set(cleanDays).size !== cleanDays.length) fail('clean days');
   return {
     nextTempo: tempo(e.nextTempo),
     nearlies: whole(e.nearlies, 'nearlies', 0, 1),
-    cleanDays,
+    cleanKeys: list(e.cleanKeys, 'clean keys').map(cleanKey),
     bestClean: orNull(e.bestClean, tempo),
   };
 }
 
-function boxProgress(value: unknown): BoxProgress {
-  const b = object(value, 'box progress');
+function shapeProgress(value: unknown): ShapeProgress {
+  const s = object(value, 'shape progress');
   return {
-    showing: bool(b.showing, 'showing'),
-    lastGo: whole(b.lastGo, 'last go'),
-    pattern: typeof b.pattern === 'string' ? b.pattern : fail('pattern'),
+    showing: bool(s.showing, 'showing'),
+    pattern: text(s.pattern, 'pattern'),
+    keys: record(s.keys, 'keys', (go) => whole(go, 'last go', 1)),
     exercises: Object.fromEntries(
-      Object.entries(object(b.exercises, 'exercises')).map(([id, e]) => [exerciseId(id), exerciseProgress(e)]),
+      Object.entries(object(s.exercises, 'exercises')).map(([id, e]) => [exerciseId(id), exerciseProgress(e)]),
     ),
+    masteredBefore: bool(s.masteredBefore, 'mastered before'),
+  };
+}
+
+function playedGo(value: unknown): PlayedGo {
+  const go = object(value, 'go');
+  return {
+    shape: text(go.shape, 'shape'),
+    key: text(go.key, 'key'),
+    exercise: exerciseId(go.exercise),
+    cleanKey: bool(go.cleanKey, 'clean key'),
   };
 }
 
@@ -120,16 +109,24 @@ function practice(value: unknown): Practice {
   const p = object(value, 'practice');
   return {
     date: date(p.date),
-    box: boxId(p.box),
-    goes: list(p.goes, 'goes').map((value) => {
-      const go = object(value, 'go');
-      return {
-        exercise: exerciseId(go.exercise),
-        result: result(go.result),
-        countedClean: bool(go.countedClean, 'counted clean'),
-      };
-    }),
+    key: text(p.key, 'key'),
+    pickedKey: bool(p.pickedKey, 'picked key'),
+    shape: text(p.shape, 'shape'),
+    visit: bool(p.visit, 'visit'),
+    shapeFirst: bool(p.shapeFirst, 'shape first'),
+    goes: list(p.goes, 'goes').map(playedGo),
     done: bool(p.done, 'done'),
+  };
+}
+
+function run(value: unknown): Run {
+  const r = object(value, 'run');
+  return {
+    shape: text(r.shape, 'shape'),
+    day: date(r.day),
+    played: date(r.played),
+    quietDays: whole(r.quietDays, 'quiet days'),
+    moved: bool(r.moved, 'moved'),
   };
 }
 
@@ -145,14 +142,21 @@ function finishedGo(value: unknown): FinishedGo {
   };
 }
 
+const keyList = (value: unknown) => [...new Set(list(value, 'filled keys').map((key) => text(key, 'key')))];
+
 function readProgress(value: unknown): Progress {
   const p = object(value, 'progress');
   return {
-    explained: [...new Set(list(p.explained, 'explained').map(exerciseId))],
+    explained: [...new Set(list(p.explained, 'explained').map(topic))],
+    hadOldNames: bool(p.hadOldNames, 'had old names'),
     goCount: whole(p.goCount, 'go count'),
     practiceDays: whole(p.practiceDays, 'practice days'),
     lastPractised: orNull(p.lastPractised, date),
-    boxes: Object.fromEntries(Object.entries(object(p.boxes, 'boxes')).map(([id, b]) => [boxId(id), boxProgress(b)])),
+    shapes: record(p.shapes, 'shapes', shapeProgress),
+    filledKeys: keyList(p.filledKeys),
+    chosenShape: orNull(p.chosenShape, (shape) => text(shape, 'chosen shape')),
+    waitingShapes: list(p.waitingShapes, 'waiting shapes').map((shape) => text(shape, 'waiting shape')),
+    run: orNull(p.run, run),
     practice: orNull(p.practice, practice),
     last: orNull(p.last, (value) => {
       const last = object(value, 'last');
@@ -162,8 +166,10 @@ function readProgress(value: unknown): Progress {
         before: {
           practiceDays: whole(before.practiceDays, 'practice days'),
           lastPractised: orNull(before.lastPractised, date),
-          practice: orNull(before.practice, practice),
-          box: orNull(before.box, boxProgress),
+          filledKeys: keyList(before.filledKeys),
+          run: orNull(before.run, run),
+          practice: practice(before.practice),
+          shape: orNull(before.shape, shapeProgress),
         },
       };
     }),

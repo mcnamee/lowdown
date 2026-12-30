@@ -4,8 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { chromium } from 'playwright-core';
-import { explain } from '../src/progress/rules.ts';
-import { noProgress } from '../src/progress/types.ts';
+import { settled } from '../src/progress/play.testing.ts';
+import { toSaved } from '../src/storage/schema.ts';
 
 export const DIST = new URL('../dist/', import.meta.url).pathname;
 /** Screen sizes, with what the clock and home bar take from the top and bottom. */
@@ -203,10 +203,10 @@ export async function seed(context, url, record) {
   await page.close();
 }
 
-/** The same phone, for a player who has been through How this works for all three. */
-export async function seasoned(browser, url, options) {
+/** The same phone, for a player who has been through every How this works. `progress` is what else is on it. */
+export async function seasoned(browser, url, options, progress = settled()) {
   const context = await phone(browser, options);
-  await seed(context, url, { version: 2, progress: explain(noProgress(), 'anyStart', 'anyOrder', 'inASong') });
+  await seed(context, url, toSaved(progress));
   return context;
 }
 

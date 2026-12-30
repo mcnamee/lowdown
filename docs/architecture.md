@@ -6,27 +6,31 @@ A static web app: TypeScript, React and Vite. No server. Progress stays on the p
 
 | Folder | What it holds |
 |---|---|
-| `src/data/` | The curriculum as data: keys, shapes, boxes, practice order, tempos, patterns, and the numbers in each rule |
+| `src/data/` | The curriculum as data: shapes, keys, where each one sits, key order, tempos, song patterns, and the numbers in each rule |
 | `src/music/` | Works out neck positions, and builds a go for each exercise |
-| `src/progress/` | Tempo, clean days, mastered, today's box, order of goes, wording after a result |
-| `src/storage/` | Saving on the phone, versions, backup and restore |
+| `src/progress/` | Tempo, clean keys, mastered, the key ring, today's practice, stalls, and the words on Today and after a result |
+| `src/storage/` | Saving on the phone, versions, backup and restore. `fixtures/` holds results written by the first two releases |
 | `src/audio/` | Drum sounds and the beat |
 | `src/pwa/` | Offline saving, updates, and requests to the phone |
 | `src/ui/` | Screens and styles |
 | `sw/sw.js` | The service worker. `precache.ts` fills in its file list at build time |
 | `e2e/` | Browser tests, and pictures of every screen |
 
-`music` and `progress` are plain functions with no screen, sound or storage in them.
+`music` and `progress` are plain functions with no screen, sound or storage in them. Files ending in `.testing.ts` are helpers for tests, and are not in the app.
+
+The code calls one shape in one key a **box**, such as `minor:Eb`. The player never sees that word. Progress belongs to shapes, not boxes.
 
 ## Choices
 
-- **Curriculum is data.** To change a key name, the practice order, a tempo or a rule's number, edit `src/data/curriculum.ts` only. Tests compare it with the tables in `docs/curriculum/v1.md`, so the two can't drift apart.
+- **Curriculum is data.** To change a key name, the key order, a tempo or a rule's number, edit `src/data/curriculum.ts` only. Tests compare it with the tables in `docs/curriculum/v2.md`, and `v1.md` for what it left alone, so they can't drift apart. All 72 shape and key pairs are checked by pitch.
+- **Today's practice is worked out, not stored ahead.** `practice.ts` saves the day's key, its shape and the goes played, and works out the next go from those. Changing the key or shape part-way only changes what is left.
+- **A go keeps the practice it started in.** A date change half-way, from midnight or the phone's settings, can't move it to another day's practice.
 - **One clock.** Every hit is booked about a second ahead on the audio clock, at a time worked out from the start of the go. A timer only does the booking, so a late timer can't make a late beat. The screen reads the same clock on every frame, less the speaker or headphone delay the phone reports.
 - **A pause is always safe.** A call, screen lock, app switch or stuck audio clock pauses the go. Only a tap carries on.
-- **Paused, the three answers and How this works ignore taps for 600ms** (`useSettled.ts`), so a double tap presses nothing on the next screen.
+- **Paused, the three answers and the screens that explain things ignore taps for 600ms** (`useSettled.ts`), so a double tap presses nothing on the next screen.
 - **The How this works demo is a short go** (`buildDemo` in `go.ts`), built by the same code as a real one and drawn with the same parts. It is silent, so it runs on the screen's clock, not the beat.
 - **The app turns itself back.** iPhone turns a web app with the phone, and the app can't stop it. `upright.ts` sees which way it went, and the styles turn everything back at full size, safe areas included. The beat keeps going.
-- **Sound starts inside the tap.** iPhone needs this. `useSession.ts` calls the beat before anything else can wait. For a first go, that tap is I'm ready.
+- **Sound starts inside the tap.** iPhone needs this. `useSession.ts` calls the beat before anything else can wait. For a go that explains something first, that tap is I'm ready.
 - **Progress is one record in IndexedDB,** saved in one step. A result shows as saved only after the phone confirms it.
 - **Unreadable data is never thrown away.** The old record is kept to one side if the player starts anyway, and before a restore.
 - **Updates wait.** A new version downloads whole or not at all, then takes over at the next launch, before the first screen is drawn. Nothing else reloads the app.
@@ -48,8 +52,13 @@ Any change to `Progress` in `src/progress/types.ts` needs a new version. The ste
 |---|---|
 | 1 | First release |
 | 2 | Adds `explained`: the exercises whose How this works has ended in I'm ready. Older data starts with none, so it shows once for everyone |
+| 3 | Progress belongs to a shape, not to a shape in one key. Clean keys replace clean days. Adds the key ring, the player's choice of shape, and stalls |
 
-- An old record is read as it is, and only rewritten when something is next saved.
+- An old record is converted once, when the app first opens. The new record and an untouched copy of the old one, named `version-<n>-<date>`, are written in one step. If that fails, nothing is written, the app works from the converted results, and it tries again at the next save or open.
+- If an old record can't be converted, it isn't touched. The app says the results didn't load.
+- The conversion to version 3 is in `versionTwo.ts`, with its own copy of what version 2 looked like. Don't edit it when the app changes. Its rules are in `docs/curriculum/v2.md`.
+- Never edit the files in `src/storage/fixtures/`. The old releases' own code wrote them, so they stand for a real phone. Add new ones at each new version.
+- Backups are converted the same way as saved records.
 - Restoring a backup keeps what this phone has already explained, and adds what the file has. An old backup can't bring How this works back.
 
 ## Commands

@@ -5,6 +5,12 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { curriculum as c } from '../src/data/curriculum.ts';
+import { addDays, localDate, noProgress } from '../src/progress/types.ts';
+import { goIn, playDay, settled, withMastered } from '../src/progress/play.testing.ts';
+import { chooseKey, chooseShape, startPractice } from '../src/progress/practice.ts';
+import { explain } from '../src/progress/rules.ts';
+import { readSaved, toSaved } from '../src/storage/schema.ts';
 import { launchImage, launchMedia, launchScreens } from '../launch-screens.ts';
 import {
   button,
@@ -53,6 +59,58 @@ async function playGo(page, { tempo } = {}) {
   await heading(page, 'How was that?').waitFor();
 }
 
+const today = localDate();
+const ago = (n) => addDays(today, -n);
+/** Nine in the morning, so a slow run never crosses midnight. */
+const nine = (date) => new Date(`${date}T09:00:00`);
+/** Opens Today on this date, with the clock stopped. */
+async function openOn(context, site, date = today) {
+  const page = await context.newPage();
+  await page.clock.setFixedTime(nine(date));
+  await page.goto(site.url);
+  await page.locator('#splash').waitFor({ state: 'detached' });
+  return page;
+}
+const start = (page) => page.locator('.start').click();
+const openShape = async (page, name) => {
+  await button(page, 'Progress').click();
+  await page.getByRole('button', { name: new RegExp(`^${name},`) }).click();
+};
+/** What Today says about each part: when, name and line. */
+const parts = (page) =>
+  page.locator('.parts li').evaluateAll((rows) =>
+    rows.map((row) => [row.querySelector('small'), row.querySelector('div > b'), row.querySelector('p:last-child span')].map((e) => e.textContent).join(' / ').replaceAll('\u00a0', ' ')),
+  );
+const todaysKey = (page) => page.locator('.today h1').textContent();
+/** Every exercise of these shapes at its target tempo and hidden, so one Clean earns a key. */
+const atTarget = (...shapes) => (p) => {
+  let now = p;
+  for (const shape of shapes) {
+    const exercises = Object.fromEntries(
+      c.exercises.map(({ id, targetTempo }) => [
+        id,
+        { nextTempo: targetTempo, nearlies: 0, cleanKeys: [], bestClean: null, ...now.shapes[shape]?.exercises[id] },
+      ]),
+    );
+    now = { ...now, shapes: { ...now.shapes, [shape]: { showing: false, pattern: 'A', keys: {}, masteredBefore: false, ...now.shapes[shape], exercises } } };
+  }
+  return now;
+};
+/** Plays goes, with the same answer to each, until the last one is saved. Gives back what each was. */
+async function playGoes(page, count, result) {
+  const played = [];
+  for (let i = 0; i < count; i++) {
+    await text(page, 'Get set').waitFor();
+    played.push([page.locator('.bar b').first(), page.locator('.bar span'), page.locator('.get-set h1')]);
+    played[i] = (await Promise.all(played[i].map((e) => e.textContent()))).join(', ').replace(/\u00a0/g, ' ');
+    await playGo(page);
+    await answer(page, result);
+    await page.locator('.saved').waitFor();
+    if (i < count - 1) await button(page, 'Next go').click();
+  }
+  return played;
+}
+
 /** From anywhere in a go to its result screen. */
 const playOut = (page) => heading(page, 'How was that?').waitFor();
 
@@ -63,10 +121,14 @@ test('first open to a saved result, then a reload keeps it', async (site, browse
   await text(page, 'Put it on your home screen.').waitFor();
   await text(page, 'Ready for flight mode.').waitFor();
   await button(page, 'Use it in Safari for now').click();
-  await heading(page, "Today's practice").waitFor();
-  assert.deepEqual(await page.locator('.tempos dd').allTextContents(), ['70 BPM', '60 BPM', '70 BPM']);
-  assert.equal(await button(page, 'Hidden').getAttribute('aria-pressed'), 'true');
-  await button(page, 'Start').click();
+  await text(page, "Today's key").waitFor();
+  assert.equal(await todaysKey(page), 'G');
+  assert.deepEqual(await parts(page), [
+    'First / Major scale / 0 of 12 keys filled',
+    'Then, new shape / Minor scale / Key of E',
+    'Last / In a song / Each in its own key',
+  ]);
+  await start(page);
   // The first ever go. Hidden, it counts like any other.
   await button(page, 'Show me').waitFor();
   await settle(page);
@@ -80,75 +142,414 @@ test('first open to a saved result, then a reload keeps it', async (site, browse
   assert.equal(await saved(page).then((p) => p.goCount), 0, 'nothing is saved before a tap');
   await answer(page, 'Clean');
   await heading(page, 'Clean.').waitFor();
-  await text(page, 'Same again, a touch quicker.').waitFor();
+  await heading(page, 'Any order').waitFor();
   const before = await saved(page);
   assert.equal(before.goCount, 1);
-  assert.equal(before.boxes['home:G'].exercises.anyStart.nextTempo, 80);
+  assert.equal(before.shapes.major.exercises.anyStart.nextTempo, 80);
 
   // Change result replaces it.
   await button(page, 'Change result').click();
   await answer(page, 'Not yet');
   await heading(page, 'Not yet.').waitFor();
   assert.equal((await saved(page)).goCount, 1);
-  assert.equal((await saved(page)).boxes['home:G'].exercises.anyStart.nextTempo, 60);
+  assert.equal((await saved(page)).shapes.major.exercises.anyStart.nextTempo, 60);
 
   await page.reload();
   await button(page, 'Use it in Safari for now').click();
-  await text(page, 'Home in G').waitFor();
-  await page.waitForFunction(() => document.querySelector('.tempos dd')?.textContent === '60 BPM');
+  await button(page, 'Carry on').waitFor();
+  assert.match((await parts(page))[0], /^Next \/ Major scale/);
   return context;
 });
 
-test('a box goes to mastered across two dates, not one', async (site, browser) => {
-  const context = await seasoned(browser, site.url, { speed: FAST });
-  const page = await context.newPage();
-  await page.clock.setFixedTime(new Date(2026, 2, 1, 9));
-  await page.goto(site.url);
-  const openBox = async () => {
-    await button(page, 'Grid').click();
-    await page.getByRole('button', { name: /^Home in G,/ }).click();
-    await button(page, 'Practise this one').click();
-  };
-  const practise = async () => {
-    for (const tempo of [100, 90, 100]) {
-      await playGo(page, { tempo });
-      await answer(page, 'Clean');
-      await page.locator('.saved').waitFor();
-      const next = button(page, 'Next go');
-      if (await next.count()) await next.click();
-    }
-  };
-  await button(page, 'Start').click();
-  await practise();
-  await text(page, '1 of 2 days').waitFor();
-  await text(page, '3 goes. Home in G.').waitFor();
-  // Again on the same date: still one day.
-  await button(page, 'Go again').click();
-  await practise();
-  await text(page, 'Today is already counted. Come back another day.').waitFor();
+test('a shape is mastered in three keys on three dates, and fills a key each day', async (site, browser) => {
+  const context = await seasoned(browser, site.url, { speed: 60 }, atTarget('major', 'minor')(settled()));
+  // Every go Clean: six a day, and the key moves by itself.
+  const days = [
+    ['2026-03-01', 'G', 'E · Sits on the 6'],
+    ['2026-03-02', 'D', 'D · Sits on the 6'],
+    ['2026-03-03', 'A', 'A · Sits on the 6'],
+  ];
+  let page;
+  for (const [i, [date, key, minorKey]] of days.entries()) {
+    page = await openOn(context, site, date);
+    assert.equal(await todaysKey(page), key);
+    await start(page);
+    const [major, minor] = [`Major scale, Key of ${key}`, `Minor scale, Key of ${minorKey}`];
+    const songs = i < 2 ? 6 : 5;
+    assert.deepEqual(
+      await playGoes(page, songs, 'Clean'),
+      [`${major}, Any start`, `${major}, Any order`, `${minor}, Any start`, `${minor}, Any order`, `${major}, In a song`, `${minor}, In a song`].slice(0, songs),
+    );
+    if (i === 2) break;
+    await text(page, `${i + 1} of 3 keys`).waitFor();
+    await button(page, 'Back to Today').click();
+    await text(page, 'Done for today.').waitFor();
+    const { shapes, filledKeys } = await saved(page);
+    assert.equal(filledKeys.length, i + 1);
+    assert.equal(shapes.minor.exercises.inASong.cleanKeys.length, i + 1);
+    await page.close();
+  }
+  // The Major scale first, part-way through the practice.
+  const yours = page.locator('.won h1');
+  assert.equal(await yours.innerText(), 'Major scale\nis yours.');
+  await text(page, 'In a song. Key of A. 100 BPM.').waitFor();
+  await button(page, 'Next go').click();
+  await playGoes(page, 1, 'Clean');
+  assert.equal(await yours.innerText(), 'Minor scale\nis yours.');
+  await text(page, '2 of 6 shapes are yours.').waitFor();
+  await heading(page, 'Major pentatonic').waitFor();
+  // Changing the answer takes it away, and brings it back.
+  await button(page, 'Change result').click();
+  await answer(page, 'Nearly');
+  await heading(page, 'Nearly.').waitFor();
+  await button(page, 'Change result').click();
+  await answer(page, 'Clean');
+  assert.equal(await yours.innerText(), 'Minor scale\nis yours.');
   await button(page, 'Back to Today').click();
-  await heading(page, 'Done for today.').waitFor();
+  await button(page, 'Progress').click();
+  await page.getByRole('button', { name: 'Minor scale, Yours, in every key, on now' }).waitFor();
+  await page.getByRole('img', { name: '3 of 12 keys filled: G, A, D.' }).waitFor();
+  await page.close();
 
-  await page.clock.setFixedTime(new Date(2026, 2, 2, 9));
-  await page.reload();
-  await text(page, 'Home in A').waitFor();
-  await openBox();
-  await practise();
-  await heading(page, 'Home in G is yours.').waitFor();
-  await button(page, 'Back to Today').click();
-  await button(page, 'Grid').click();
-  await page.getByRole('button', { name: 'Home in G, mastered' }).waitFor();
-  await text(page, '1 mastered.').waitFor();
-
-  // A miss on a later visit changes nothing but the tempo.
-  await page.clock.setFixedTime(new Date(2026, 2, 3, 9));
-  await page.getByRole('button', { name: 'Home in G, mastered' }).click();
-  await text(page, 'Mastered. It stays that way.').waitFor();
-  await button(page, 'Practise this one').click();
-  await playGo(page);
-  await answer(page, 'Not yet');
+  // The next day starts the next shape, and a miss takes nothing back.
+  page = await openOn(context, site, '2026-03-04');
+  assert.equal((await parts(page))[1], 'Then, new shape / Major pentatonic / Showing first');
+  await start(page);
+  await playGoes(page, 1, 'Not yet');
   await text(page, 'Still mastered').waitFor();
-  assert.equal((await saved(page)).boxes['home:G'].exercises.anyStart.cleanDays.length, 2);
+  assert.equal((await saved(page)).shapes.major.exercises.anyStart.cleanKeys.length, 3);
+  return context;
+});
+
+test('the last key fills the ring, once', async (site, browser) => {
+  let p = atTarget('major')(settled());
+  c.keyOrder.slice(0, 11).forEach((key, i) => (p = goIn(p, 'major', key, 'anyOrder', ago(20 - i))));
+  const context = await seasoned(browser, site.url, { speed: 60 }, { ...p, practice: null });
+  const page = await openOn(context, site);
+  assert.equal(await todaysKey(page), 'G flat');
+  assert.equal((await parts(page))[0], 'First / Major scale / 11 of 12 keys filled');
+  await start(page);
+  await playGoes(page, 2, 'Clean');
+  await heading(page, 'All 12 keys.').waitFor();
+  await page.getByRole('img', { name: /^12 of 12 keys filled: F, G flat, G, / }).waitFor();
+  await button(page, 'Done for today').click();
+  assert.equal((await parts(page))[0], 'Done / Major scale / All 12 keys filled');
+  await button(page, 'Progress').click();
+  await text(page, 'The Major scale is yours anywhere on the neck.').waitFor();
+  return context;
+});
+
+test('changing key and shape, before a practice and part-way through', async (site, browser) => {
+  const context = await seasoned(browser, site.url, { speed: 60 }, atTarget('major')(settled()));
+  const page = await openOn(context, site);
+  await button(page, 'Change key').click();
+  assert.equal(await page.locator('.big-keys button').count(), 12);
+  await page.getByRole('button', { name: 'D flat', exact: true }).click();
+  assert.equal(await todaysKey(page), 'D flat');
+  await button(page, 'Change shape').click();
+  await text(page, 'The Major scale is in every practice.').waitFor();
+  await page.getByRole('button', { name: /^Blues scale, Not started/ }).click();
+  assert.deepEqual(await parts(page), [
+    'First / Major scale / 0 of 12 keys filled',
+    'Then, new shape / Blues scale / Showing first',
+    'Last / In a song / Both shapes together',
+  ]);
+  await start(page);
+  await playGoes(page, 2, 'Clean');
+  await button(page, 'Done for today').click();
+  await button(page, 'Go again').click();
+  await text(page, 'Get set').waitFor();
+  await pause(page);
+  await button(page, 'Finish here').click();
+  // Picked by hand, a key keeps its open strings. What is done stays done.
+  await button(page, 'Change key').click();
+  await page.getByRole('button', { name: 'G', exact: true }).click();
+  await button(page, 'Change shape').click();
+  await page.getByRole('button', { name: /^Minor scale, Not started/ }).click();
+  assert.deepEqual(await parts(page), [
+    'Done / Major scale / 1 of 12 keys filled',
+    'Next, new shape / Minor scale / Open strings',
+    'Last / In a song / Both shapes together',
+  ]);
+  await button(page, 'Carry on').click();
+  await page.getByText('Low 6 at open E string, no finger.').waitFor();
+  const p = await saved(page);
+  assert.equal(p.goCount, 2);
+  assert.deepEqual(p.filledKeys, ['Db']);
+  // Back changes nothing.
+  await pause(page);
+  await button(page, 'Finish here').click();
+  await button(page, 'Change key').click();
+  await button(page, 'Today').click();
+  assert.equal(await todaysKey(page), 'G');
+  return context;
+});
+
+test('a stalled shape: ignore it, stay, or swap', async (site, browser) => {
+  let stuck = settled();
+  for (let i = 4; i > 0; i--) [stuck] = playDay(stuck, ago(i), () => 'nearly');
+  const context = await seasoned(browser, site.url, { speed: 60 }, stuck);
+  const asks = (page) => page.getByText('Minor scale: no progress for a few days. Try another shape for a bit?');
+  const page = await openOn(context, site);
+  await asks(page).waitFor();
+  assert.equal(await button(page, 'Change key').count(), 0, 'one thing at a time');
+  // Start works without an answer, and that is that for today.
+  await start(page);
+  await playGoes(page, 1, 'Nearly');
+  await button(page, 'Done for today').click();
+  await button(page, 'Change key').waitFor();
+  assert.equal(await asks(page).count(), 0);
+  await page.close();
+  // It asks again the next day.
+  const next = await openOn(context, site, addDays(today, 1));
+  await asks(next).waitFor();
+  await button(next, 'Try Major pentatonic').click();
+  assert.match((await parts(next))[1], /Major pentatonic \/ Showing first/);
+  assert.equal(await asks(next).count(), 0);
+  const swapped = await saved(next);
+  assert.equal(swapped.chosenShape, 'pentatonic');
+  assert.deepEqual(swapped.shapes.minor, stuck.shapes.minor, 'the stalled shape keeps what it had');
+  await context.close();
+
+  const other = await seasoned(browser, site.url, {}, stuck);
+  const staying = await openOn(other, site);
+  await button(staying, 'Stay with this one').click();
+  await button(staying, 'Change key').waitFor();
+  await staying.reload();
+  await button(staying, 'Change key').waitFor();
+  assert.match((await parts(staying))[1], /Minor scale/);
+  return other;
+});
+
+test('a return visit keeps the shape, whatever the result', async (site, browser) => {
+  const p = { ...withMastered(settled(), 'major', 'majorFromTwo'), practiceDays: 4, lastPractised: ago(1) };
+  const context = await seasoned(browser, site.url, { speed: 60 }, p);
+  const page = await openOn(context, site);
+  assert.equal((await parts(page))[1], 'Then, back to / Major from the 2 / Keep it fresh.');
+  await start(page);
+  await playGoes(page, 2, 'Clean');
+  await text(page, 'Next, back to').waitFor();
+  await button(page, 'Next go').click();
+  await playGoes(page, 1, 'Not yet');
+  await text(page, 'Still mastered').waitFor();
+  await page.getByText('This one stays yours.').waitFor();
+  await button(page, 'Next go').click();
+  await playGoes(page, 3, 'Nearly');
+  await text(page, 'Major from the 2 is still yours.').waitFor();
+  await button(page, 'Back to Today').click();
+  await button(page, 'Progress').click();
+  await page.getByRole('button', { name: 'Major from the 2, Yours, in every key, on now' }).waitFor();
+  return context;
+});
+
+test('Sits on the 6 comes once before the first go, and again from its buttons', async (site, browser) => {
+  const explained = explain(noProgress(), 'anyStart', 'anyOrder', 'inASong');
+  const go = (key, exercise) => ({ shape: 'major', key, exercise, cleanKey: false });
+  const ready = startPractice(c, chooseKey(c, explained, today, 'Eb'), today);
+  const p = { ...ready, practice: { ...ready.practice, goes: [go('Eb', 'anyStart'), go('Eb', 'anyOrder'), go('Eb', 'anyOrder')] } };
+  const context = await seasoned(browser, site.url, {}, p);
+  const page = await openOn(context, site);
+  const meaning = page.getByText('Here, "Key of E flat" always means E flat is the 1.');
+
+  // From Today. Reading it is not the first time.
+  await button(page, 'Sits on the 6').click();
+  await meaning.waitFor();
+  assert.equal(await text(page, 'New shape').count(), 0);
+  await settle(page);
+  await button(page, 'Back to Today').click();
+  await openShape(page, 'Blues scale');
+  await button(page, 'One key higher').click();
+  await button(page, 'Sits on the 6').click();
+  await page.getByText('Here, "Key of E" always means E is the 1.').waitFor();
+  await settle(page);
+  await button(page, 'Done').click();
+  await heading(page, 'Blues scale').waitFor();
+  await page.getByText('Key of E', { exact: true }).waitFor();
+  await button(page, 'Progress').click();
+  await button(page, 'Today').click();
+  assert.deepEqual((await saved(page)).explained, explained.explained);
+
+  // Before the first go. Nothing starts by itself, a double tap on Start presses nothing, and Back keeps it for next time.
+  await start(page);
+  await text(page, 'New shape').waitFor();
+  await button(page, "I'm ready").click({ timeout: 300 }).catch(() => {});
+  await meaning.waitFor();
+  await page.waitForTimeout(1500);
+  assert.equal(await text(page, 'Get set').count(), 0);
+  await button(page, 'Back').click();
+  await start(page);
+  await text(page, 'New shape').waitFor();
+  await settle(page);
+  await button(page, "I'm ready").click();
+  await page.getByText('Low 6 at A string, fret 3, index finger.').waitFor();
+  // Four seconds, as the screen took the place of the long wait.
+  await page.locator('.count.big .on').waitFor({ timeout: 6500 });
+  assert.ok((await saved(page)).explained.includes('sitsOnTheSix'));
+  await pause(page);
+  await button(page, 'Finish here').click();
+  await button(page, 'Carry on').click();
+  await text(page, 'Get set').waitFor();
+  return context;
+});
+
+test('one shape moves along the neck, and Practise this one plays it there', async (site, browser) => {
+  const context = await seasoned(browser, site.url, { speed: 60 });
+  const page = await openOn(context, site);
+  await openShape(page, 'Major from the 2');
+  const neck = () => page.locator('.neck svg').getAttribute('aria-label');
+  const dots = () => page.locator('.neck .arrive, .neck g[transform]').evaluateAll((all) => all.length);
+  await page.getByText('Key of G', { exact: true }).waitFor();
+  await text(page, "Today's key").waitFor();
+  const before = await neck();
+  // Twelve steps up is the whole way round, and back where it began.
+  const seen = [];
+  for (let i = 0; i < 12; i++) {
+    await button(page, 'One key higher').click();
+    seen.push((await page.locator('.stepper div > b').textContent()).replaceAll('\u00a0', ' ').replace('Key of ', ''));
+    assert.equal(await dots(), 8);
+  }
+  assert.deepEqual(seen, ['A flat', 'A', 'B flat', 'B', 'C', 'D flat', 'D', 'E flat', 'E', 'F', 'G flat', 'G']);
+  assert.equal(await neck(), before);
+  for (let i = 0; i < 5; i++) await button(page, 'One key lower').click();
+  await text(page, 'Open strings here').waitFor();
+  assert.match(await neck(), /open/);
+  await button(page, 'Hidden').click();
+  await text(page, 'Best is your fastest Clean go.').waitFor();
+  await button(page, 'Practise this one').click();
+  // Open strings, new to the hand, so the shape shows whatever its setting.
+  assert.equal(await pill(page), 'Showing');
+  const played = await playGoes(page, 1, 'Nearly');
+  assert.deepEqual(played, ['Major from the 2, Key of D, Any start']);
+  await button(page, 'Done for today').click();
+  assert.equal(await todaysKey(page), 'D');
+  assert.deepEqual(await parts(page), [
+    'Done / Major from the 2 / 0 of 9 done',
+    'Done / Major scale / 0 of 12 keys filled',
+    'Done / In a song / Both shapes together',
+  ]);
+  assert.equal((await saved(page)).chosenShape, 'majorFromTwo');
+  return context;
+});
+
+/** Exactly what the first release saved on a real phone. Never edit it. */
+const FIRST_RELEASE = {
+  version: 1,
+  progress: {
+    goCount: 1,
+    practiceDays: 1,
+    lastPractised: '2026-03-01',
+    boxes: {
+      'home:G': {
+        showing: false,
+        lastGo: 1,
+        pattern: 'A',
+        exercises: { anyStart: { nextTempo: 100, nearlies: 0, cleanDays: ['2026-03-01'], bestClean: 100 } },
+      },
+    },
+    practice: {
+      date: '2026-03-01',
+      box: 'home:G',
+      goes: [{ exercise: 'anyStart', result: 'clean', countedClean: true }],
+      done: true,
+    },
+    last: {
+      go: { box: 'home:G', exercise: 'anyStart', tempo: 100, shapeShown: false, result: 'clean', date: '2026-03-01' },
+      before: { practiceDays: 0, lastPractised: null, practice: null, box: null },
+    },
+  },
+};
+const ABOUT = "Play your bass along with the drums. lowdown can't hear you. After 16 bars, you say how it went.";
+const WONT_COUNT = "The shape is showing for this first go, so it won't count towards mastered.";
+const pill = (page) => page.locator('.bar .pill').textContent();
+/** Old records the app has put to one side. */
+const keptCopies = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const open = indexedDB.open('lowdown', 1);
+        open.onsuccess = () => {
+          const range = IDBKeyRange.bound('version-', 'version-\uffff');
+          const get = open.result.transaction('saved').objectStore('saved').getAll(range);
+          get.onsuccess = () => (open.result.close(), resolve(get.result));
+        };
+      }),
+  );
+
+const RELEASES = { first: 'version-1', second: 'version-2' };
+const OLD_NAMES = /\b(Home|Basement|Next Door|Garage|Five-note)\b/;
+for (const [name, file] of Object.entries(RELEASES))
+  test(`weeks of results from the ${name} release survive the update`, async (site, browser) => {
+    const record = JSON.parse(readFileSync(new URL(`../src/storage/fixtures/${file}.json`, import.meta.url)));
+    const wanted = readSaved(record);
+    const context = await phone(browser, { speed: 60 });
+    await seed(context, site.url, record);
+    const date = addDays(record.progress.lastPractised, 1);
+    let page = await openOn(context, site, date);
+    await heading(page, "What's changed").waitFor();
+    assert.deepEqual(await savedRecord(page), JSON.parse(JSON.stringify(toSaved(wanted))));
+    assert.deepEqual(await keptCopies(page), [record], 'the old record is kept as it was');
+    // Closed before Got it, it comes back.
+    await page.close();
+    page = await openOn(context, site, date);
+    await heading(page, "What's changed").waitFor();
+    await settle(page);
+    await button(page, 'Got it').click();
+    await page.locator('.today').waitFor();
+    assert.match((await parts(page))[0], new RegExp(`${wanted.filledKeys.length} of 12 keys filled`));
+    const body = () => page.locator('.screen').innerText();
+    assert.doesNotMatch(await body(), OLD_NAMES);
+    await button(page, 'Progress').click();
+    assert.doesNotMatch(await body(), OLD_NAMES);
+    const state = name === 'first' ? '7 of 9 done' : 'Yours, in every key';
+    await page.getByRole('button', { name: new RegExp(`^Major scale, ${state}`) }).click();
+    await text(page, 'Any order').waitFor();
+    if (name === 'second') assert.equal(await page.getByRole('img', { name: /^3 of 3 keys/ }).count(), 3);
+    assert.doesNotMatch(await body(), OLD_NAMES);
+    await button(page, 'Progress').click();
+    await button(page, 'Today').click();
+    await page.reload();
+    await page.locator('.today').waitFor();
+    assert.equal(await heading(page, "What's changed").count(), 0, 'only once');
+    // The first go. How this works is not shown again to anyone who has seen it.
+    await start(page);
+    if (name === 'first') {
+      await text(page, ABOUT).waitFor();
+      await throughHow(page);
+    }
+    await playGoes(page, 1, 'Nearly');
+    const after = await saved(page);
+    assert.equal(after.goCount, wanted.goCount + 1);
+    assert.deepEqual(after.filledKeys, wanted.filledKeys);
+    assert.deepEqual(after.shapes.minor, wanted.shapes.minor);
+    assert.deepEqual(await keptCopies(page), [record]);
+    return context;
+  });
+
+test('a phone too full to convert the old results still opens them, and keeps them', async (site, browser) => {
+  const record = JSON.parse(readFileSync(new URL('../src/storage/fixtures/version-2.json', import.meta.url)));
+  const context = await phone(browser);
+  await seed(context, site.url, record);
+  await context.addInitScript(() => {
+    const { put } = IDBObjectStore.prototype;
+    window.full = true;
+    IDBObjectStore.prototype.put = function (...args) {
+      if (window.full) throw new DOMException('full', 'QuotaExceededError');
+      return put.apply(this, args);
+    };
+  });
+  const page = await openOn(context, site);
+  await settle(page);
+  await button(page, 'Got it').click();
+  await button(page, 'Progress').click();
+  await page.getByRole('button', { name: /^Minor scale, Yours, in every key/ }).waitFor();
+  assert.deepEqual(await savedRecord(page), record);
+  await page.evaluate(() => (window.full = false));
+  await button(page, 'Today').click();
+  await button(page, 'Change key').click();
+  await page.getByRole('button', { name: /^C\b/ }).click();
+  await page.waitForTimeout(300);
+  assert.equal((await savedRecord(page)).version, 3);
+  assert.deepEqual(await keptCopies(page), [record]);
   return context;
 });
 
@@ -171,10 +572,10 @@ test('showing the shape at any point stops a go counting', async (site, browser)
   await heading(page, 'How was that?').waitFor();
   await answer(page, 'Clean');
   await text(page, 'Now hide it.').waitFor();
-  assert.deepEqual((await saved(page)).boxes['home:G'].exercises.anyStart, {
+  assert.deepEqual((await saved(page)).shapes.major.exercises.anyStart, {
     nextTempo: 100,
     nearlies: 0,
-    cleanDays: [],
+    cleanKeys: [],
     bestClean: null,
   });
   return context;
@@ -188,7 +589,7 @@ test('backup, then restore on a clean phone', async (site, browser) => {
   await playGo(page);
   await answer(page, 'Clean');
   await button(page, 'Done for today').click();
-  await button(page, 'Grid').click();
+  await button(page, 'Progress').click();
   const downloading = page.waitForEvent('download');
   await button(page, 'Save backup').click();
   const buffer = readFileSync(await (await downloading).path());
@@ -199,21 +600,21 @@ test('backup, then restore on a clean phone', async (site, browser) => {
   const other = await phone(browser);
   const clean = await other.newPage();
   await clean.goto(site.url);
-  await button(clean, 'Grid').click();
+  await button(clean, 'Progress').click();
   const picker = clean.locator('input[type=file]');
   await picker.setInputFiles({ name: 'photo.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') });
   await text(clean, "That isn't a lowdown backup. Nothing changed.").waitFor();
   const upload = { name: 'b.json', mimeType: 'application/json', buffer };
   await picker.setInputFiles(upload);
   await button(clean, "Keep what's here").click();
-  await text(clean, '36 boxes. Start with Home in G.').waitFor();
+  await clean.getByRole('button', { name: 'Major scale, Start here' }).waitFor();
   await picker.setInputFiles(upload);
   await button(clean, 'Replace').click();
   await text(clean, 'Your progress is back.').waitFor();
   assert.deepEqual(await saved(clean), original);
   await clean.reload();
-  await button(clean, 'Grid').click();
-  await text(clean, '1 on the go.').waitFor();
+  await button(clean, 'Progress').click();
+  await clean.getByRole('button', { name: 'Major scale, 0 of 9 done' }).waitFor();
   return other;
 });
 
@@ -228,18 +629,21 @@ test('a full practice with the network off, from a cold open', async (site, brow
   const page = await context.newPage();
   await page.goto(site.url);
   await button(page, 'Start').click();
-  const played = [];
-  for (let go = 1; go <= 7; go++) {
-    played.push(await page.locator('.get-set h1').textContent());
-    await playGo(page);
-    await answer(page, 'Nearly');
-    if (go < 7) await button(page, 'Next go').click();
-  }
-  await text(page, '7 goes. Home in G.').waitFor();
-  assert.deepEqual(played.join(), 'Any start,Any start,Any order,Any order,Any order,In a song,In a song');
+  const [major, minor] = ['Major scale, Key of G', 'Minor scale, Key of E · Sits on the 6'];
+  assert.deepEqual(await playGoes(page, 8, 'Nearly'), [
+    `${major}, Any start`,
+    `${major}, Any order`,
+    `${major}, Any order`,
+    `${minor}, Any start`,
+    `${minor}, Any order`,
+    `${minor}, Any order`,
+    `${major}, In a song`,
+    `${minor}, In a song`,
+  ]);
+  await text(page, '8 goes. Key of G.').waitFor();
   assert.ok(await page.evaluate(() => document.fonts.check('700 40px DynaPuff') && document.fonts.check('18px Outfit')));
   await page.reload();
-  await heading(page, 'Done for today.').waitFor();
+  await text(page, 'Done for today.').waitFor();
   return context;
 });
 
@@ -467,33 +871,45 @@ test('Get set says what to play, and holds eight seconds the first time and four
       return start.call(this, at);
     };
   });
-  const page = await context.newPage();
-  await page.goto(site.url);
-  const holds = () => page.evaluate(() => window.holds.splice(0));
-  await button(page, 'Start').click();
+  const page = await openOn(context, site);
+  const holds = (page) => page.evaluate(() => window.holds.splice(0));
+  await start(page);
   await text(page, 'Up to the top, down to the bottom, back to the start.').waitFor();
-  await playGo(page);
-  assert.deepEqual(await holds(), [8]);
-  await answer(page, 'Nearly');
-  await button(page, 'Next go').click();
-  await playGo(page);
-  assert.deepEqual(await holds(), [4]);
-  await answer(page, 'Nearly');
-  await button(page, 'Next go').click();
-  await text(page, 'Play each note twice.').waitFor();
-  await playGo(page);
-  assert.deepEqual(await holds(), [8]);
-  for (let i = 0; i < 2; i++) {
-    await answer(page, 'Nearly');
-    await button(page, 'Next go').click();
+  for (const [exercise, hold, words] of [
+    ['Any start', 8, 'Up to the top, down to the bottom, back to the start.'],
+    ['Any order', 4, 'Play each note twice.'],
+  ]) {
+    await heading(page, exercise).waitFor();
+    await text(page, words).waitFor();
     await playGo(page);
+    assert.deepEqual(await holds(page), [hold]);
+    await answer(page, 'Clean');
+    await button(page, 'Next go').click();
   }
-  assert.deepEqual(await holds(), [4, 4]);
+  // The same exercise again, then the hand moves to the new shape, then the song.
+  await playGo(page);
+  assert.deepEqual(await holds(page), [4]);
   await answer(page, 'Nearly');
   await button(page, 'Next go').click();
-  await text(page, 'Root six times, then walk to the next chord.').waitFor();
   await playGo(page);
-  assert.deepEqual(await holds(), [8]);
+  assert.deepEqual(await holds(page), [8]);
+  return context;
+});
+
+test('the first song of a practice waits eight seconds, and so does the next shape', async (site, browser) => {
+  const song = c.exercises.at(-1).instruction;
+  const goes = [['major', 'anyStart'], ['major', 'anyOrder'], ['major', 'anyOrder'], ['minor', 'anyStart'], ['minor', 'anyOrder'], ['minor', 'anyOrder']];
+  const ready = startPractice(c, settled(), today);
+  const context = await seasoned(browser, site.url, {}, {
+    ...ready,
+    practice: { ...ready.practice, goes: goes.map(([shape, exercise]) => ({ shape, exercise, key: 'G', cleanKey: false })) },
+  });
+  const page = await openOn(context, site);
+  await button(page, 'Carry on').click();
+  await text(page, song).waitFor();
+  await page.waitForTimeout(6500);
+  assert.equal(await page.locator('.count.big .on').count(), 0);
+  await page.locator('.count.big .on').waitFor({ timeout: 3500 });
   return context;
 });
 
@@ -609,110 +1025,28 @@ test('hiding the app pauses the go, and it waits for a tap', async (site, browse
   return context;
 });
 
-/** Exactly what the first release saved on a real phone. Never edit it. */
-const FIRST_RELEASE = {
-  version: 1,
-  progress: {
-    goCount: 1,
-    practiceDays: 1,
-    lastPractised: '2026-03-01',
-    boxes: {
-      'home:G': {
-        showing: false,
-        lastGo: 1,
-        pattern: 'A',
-        exercises: { anyStart: { nextTempo: 100, nearlies: 0, cleanDays: ['2026-03-01'], bestClean: 100 } },
-      },
-    },
-    practice: {
-      date: '2026-03-01',
-      box: 'home:G',
-      goes: [{ exercise: 'anyStart', result: 'clean', countedClean: true }],
-      done: true,
-    },
-    last: {
-      go: { box: 'home:G', exercise: 'anyStart', tempo: 100, shapeShown: false, result: 'clean', date: '2026-03-01' },
-      before: { practiceDays: 0, lastPractised: null, practice: null, box: null },
-    },
-  },
-};
-const ABOUT = "Play your bass along with the drums. lowdown can't hear you. After 16 bars, you say how it went.";
-const WONT_COUNT = "The shape is showing for this first go, so it won't count towards mastered.";
-const pill = (page) => page.locator('.bar .pill').textContent();
-
-test('results from the first release survive an update, and How this works still comes first', async (site, browser) => {
-  const context = await phone(browser, { speed: FAST });
-  await seed(context, site.url, FIRST_RELEASE);
-  const page = await context.newPage();
-  await page.clock.setFixedTime(new Date(2026, 2, 1, 18));
-  await page.goto(site.url);
-  await page.evaluate(() => navigator.serviceWorker.ready);
-  await heading(page, 'Done for today.').waitFor();
-  site.folder = await buildNewVersion();
-  await download(page);
-  await page.close();
-
-  const next = await context.newPage();
-  await next.clock.setFixedTime(new Date(2026, 2, 1, 18));
-  await next.goto(site.url);
-  await next.waitForFunction((script) => document.querySelector(script) && document.querySelector('.today'), newScript);
-  await heading(next, 'Done for today.').waitFor();
-  assert.deepEqual(await next.locator('.tempos dd').allTextContents(), ['100 BPM', '60 BPM', '70 BPM']);
-  assert.deepEqual(await savedRecord(next), FIRST_RELEASE, 'opening the new version changes nothing');
-
-  // Start shows How this works. Backing out loses nothing.
-  await button(next, 'Start').click();
-  await text(next, ABOUT).waitFor();
-  await heading(next, 'Any order').waitFor();
-  await settle(next);
-  await button(next, 'Back').click();
-  await heading(next, 'Done for today.').waitFor();
-  assert.deepEqual(await savedRecord(next), FIRST_RELEASE);
-
-  await button(next, 'Start').click();
-  await throughHow(next);
-  await playGo(next);
-  await answer(next, 'Nearly');
-  await heading(next, 'Nearly.').waitFor();
-  const { version, progress } = await savedRecord(next);
-  assert.equal(version, 2);
-  assert.deepEqual(progress.explained, ['anyOrder']);
-  assert.equal(progress.goCount, 2);
-  assert.deepEqual(progress.boxes['home:G'].exercises.anyStart, FIRST_RELEASE.progress.boxes['home:G'].exercises.anyStart);
+test('a first release backup restores, and does not bring How this works back', async (site, browser) => {
+  const context = await seasoned(browser, site.url);
+  const page = await openOn(context, site);
+  await button(page, 'Progress').click();
+  const file = { app: 'lowdown', savedAt: '2026-03-01T09:00:00.000Z', ...FIRST_RELEASE };
+  const buffer = Buffer.from(JSON.stringify(file));
+  await page.locator('input[type=file]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer });
+  await button(page, 'Replace').click();
+  await heading(page, "What's changed").waitFor();
+  await settle(page);
+  await button(page, 'Got it').click();
+  // How this works belongs to the player, so an old file doesn't bring it back.
+  const p = await saved(page);
+  assert.deepEqual(p, { ...readSaved(FIRST_RELEASE), explained: [...settled().explained, 'newNames'] });
+  assert.deepEqual(p.shapes.major.exercises.anyStart.cleanKeys, [{ key: 'G', date: '2026-03-01' }]);
+  await button(page, 'Today').click();
+  await start(page);
+  await text(page, 'Get set').waitFor();
   return context;
 });
 
-test('a first release backup restores unchanged, and does not bring How this works back', async (site, browser) => {
-  const file = { app: 'lowdown', savedAt: '2026-03-01T09:00:00.000Z', ...FIRST_RELEASE };
-  const restore = async (page) => {
-    await page.goto(site.url);
-    await button(page, 'Grid').click();
-    const buffer = Buffer.from(JSON.stringify(file));
-    await page.locator('input[type=file]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer });
-    await button(page, 'Replace').click();
-    await text(page, 'Your progress is back.').waitFor();
-    await button(page, 'Today').click();
-    await button(page, 'Start').click();
-  };
-  const known = await seasoned(browser, site.url);
-  const page = await known.newPage();
-  await restore(page);
-  await text(page, 'Get set').waitFor();
-  const { explained, ...rest } = await saved(page);
-  assert.deepEqual(explained, ['anyStart', 'anyOrder', 'inASong']);
-  assert.deepEqual(rest.boxes, FIRST_RELEASE.progress.boxes);
-  assert.deepEqual(rest.last, FIRST_RELEASE.progress.last);
-  await known.close();
-
-  const other = await phone(browser);
-  const fresh = await other.newPage();
-  await restore(fresh);
-  await text(fresh, ABOUT).waitFor();
-  assert.deepEqual(await saved(fresh), { ...FIRST_RELEASE.progress, explained: [] });
-  return other;
-});
-
-test('the first time through all three, with the network off', async (site, browser) => {
+test('a first practice from scratch, with the network off', async (site, browser) => {
   const context = await phone(browser, { speed: FAST });
   const first = await context.newPage();
   await first.goto(site.url);
@@ -730,45 +1064,58 @@ test('the first time through all three, with the network off', async (site, brow
   });
   const page = await context.newPage();
   await page.goto(site.url);
-  await button(page, 'Start').click();
-  let sounds = 0;
-  for (const name of ['Any start', 'Any order', 'In a song']) {
-    await heading(page, name).waitFor();
-    assert.equal(await text(page, ABOUT).count(), name === 'Any start' ? 1 : 0, 'the app is explained once');
-    await settle(page);
-    await button(page, 'Show me').click();
-    await text(page, WONT_COUNT).waitFor();
-    await page.waitForTimeout(1500);
-    assert.equal(await page.evaluate(() => window.sounds), sounds, 'the demo is silent');
-    assert.equal(await text(page, 'Get set').count(), 0, 'nothing starts by itself');
-    await button(page, "I'm ready").click();
+  await start(page);
+  const sounds = () => page.evaluate(() => window.sounds);
+  /** Nothing plays or starts by itself on a screen that explains. */
+  const waits = async () => {
+    const before = await sounds();
+    await page.waitForTimeout(1200);
+    assert.equal(await sounds(), before);
+    assert.equal(await text(page, 'Get set').count(), 0);
+  };
+  // Shape, exercise, what is explained first, and whether the shape is up.
+  const practice = [
+    ['Major scale', 'Any start', 'how', 'Showing'],
+    ['Major scale', 'Any order', 'how', 'Showing'],
+    ['Major scale', 'Any order', null, 'Hidden'],
+    ['Minor scale', 'Any start', 'six', 'Showing'],
+    ['Minor scale', 'Any order', null, 'Showing'],
+    ['Minor scale', 'Any order', null, 'Showing'],
+    ['Major scale', 'In a song', 'how', 'Showing'],
+    ['Minor scale', 'In a song', null, 'Showing'],
+  ];
+  for (const [i, [shape, exercise, explains, shown]] of practice.entries()) {
+    if (explains === 'how') {
+      await heading(page, exercise).waitFor();
+      for (const words of [ABOUT, c.howThisWorks.day]) assert.equal(await text(page, words).count(), i === 0 ? 1 : 0);
+      await settle(page);
+      await button(page, 'Show me').click();
+      await text(page, WONT_COUNT).waitFor();
+      await waits();
+      await button(page, "I'm ready").click();
+    }
+    if (explains === 'six') {
+      await heading(page, 'Sits on the 6').waitFor();
+      await page.getByText('Here, "Key of E" always means E is the 1.').waitFor();
+      await waits();
+      await button(page, "I'm ready").click();
+    }
     await text(page, 'Get set').waitFor();
-    assert.equal(await pill(page), 'Showing');
-    await text(page, "This go won't count towards mastered").waitFor();
-    await page.locator('.playing .neck').waitFor();
+    assert.equal(await page.locator('.bar b').first().textContent(), shape);
+    assert.equal(await page.locator('.get-set h1').textContent(), exercise);
+    assert.equal(await pill(page), shown);
     await playOut(page);
     await answer(page, 'Nearly');
-    await page.getByText('Same tempo. Go again. Shape hidden.').waitFor();
-    await button(page, 'Next go').click();
-    // Straight to Get set from here on, with the box's own setting.
-    for (let more = 1; more < (name === 'Any order' ? 3 : 2); more++) {
-      await text(page, 'Get set').waitFor();
-      assert.equal(await pill(page), 'Hidden');
-      await playOut(page);
-      await answer(page, 'Nearly');
-      await heading(page, 'Nearly.').waitFor();
-      assert.equal(await page.getByText('Shape hidden.').count(), 0);
-      if (name !== 'In a song') await button(page, 'Next go').click();
-    }
-    sounds = await page.evaluate(() => window.sounds);
+    if (i === 1) await page.getByText('Same tempo. Go again. Shape hidden.').waitFor();
+    if (i < practice.length - 1) await button(page, 'Next go').click();
   }
-  await text(page, '7 goes. Home in G.').waitFor();
+  await text(page, '8 goes. Key of G.').waitFor();
   const p = await saved(page);
-  assert.deepEqual(p.explained, ['anyStart', 'anyOrder', 'inASong']);
-  assert.equal(p.boxes['home:G'].showing, false);
-  assert.ok(Object.values(p.boxes['home:G'].exercises).every((e) => e.cleanDays.length === 0));
+  assert.deepEqual(p.explained, ['anyStart', 'anyOrder', 'sitsOnTheSix', 'inASong']);
+  assert.equal(p.shapes.major.showing, false);
+  assert.ok(Object.values(p.shapes).every(({ exercises }) => Object.values(exercises).every((e) => e.cleanKeys.length === 0)));
   await page.reload();
-  await button(page, 'Start').click();
+  await button(page, 'Go again').click();
   await text(page, 'Get set').waitFor();
   return context;
 });
@@ -790,7 +1137,7 @@ test('Start again and a tempo change keep the first go, and Finish here uses it 
   await pause(page);
   await button(page, 'Start again').click();
   assert.equal(await pill(page), 'Showing');
-  assert.equal((await saved(page)).boxes['home:G']?.showing ?? false, false, 'the box keeps its setting');
+  assert.equal((await saved(page)).shapes.major?.showing ?? false, false, 'the shape keeps its setting');
   await pause(page);
   await button(page, 'Faster').click();
   await button(page, 'Carry on').click();
@@ -806,7 +1153,7 @@ test('Start again and a tempo change keep the first go, and Finish here uses it 
   assert.equal(await pill(page), 'Showing');
   await pause(page);
   await button(page, 'Finish here').click();
-  assert.equal(await button(page, 'Hidden').getAttribute('aria-pressed'), 'true');
+  assert.equal((await saved(page)).shapes.major.showing, false);
   await button(page, 'Start').click();
   await text(page, 'Get set').waitFor();
   assert.equal(await pill(page), 'Hidden');
@@ -920,14 +1267,13 @@ test('with Reduce Motion, the demo is the notes in a row', async (site, browser)
 });
 
 test('How this works opens again from Today, and changes nothing', async (site, browser) => {
+  const record = toSaved(goIn(noProgress(), 'major', 'G', 'anyStart', today));
   const context = await phone(browser);
-  await seed(context, site.url, FIRST_RELEASE);
-  const page = await context.newPage();
-  await page.clock.setFixedTime(new Date(2026, 2, 1, 18));
-  await page.goto(site.url);
-  await heading(page, 'Done for today.').waitFor();
+  await seed(context, site.url, record);
+  const page = await openOn(context, site);
   await button(page, 'How this works').click();
   await text(page, ABOUT).waitFor();
+  await text(page, c.howThisWorks.day).waitFor();
   // Opens on what Start would play.
   assert.equal(await button(page, 'Any order').getAttribute('aria-pressed'), 'true');
   await settle(page);
@@ -946,10 +1292,10 @@ test('How this works opens again from Today, and changes nothing', async (site, 
   await button(page, 'Show me').click();
   await settle(page);
   await button(page, 'Back to Today').click();
-  await heading(page, 'Done for today.').waitFor();
-  assert.deepEqual(await savedRecord(page), FIRST_RELEASE);
+  await page.locator('.today').waitFor();
+  assert.deepEqual(await savedRecord(page), record);
   // Reading isn't the first time. Start still explains it.
-  await button(page, 'Start').click();
+  await button(page, 'Carry on').click();
   await text(page, ABOUT).waitFor();
   return context;
 });
@@ -1029,6 +1375,100 @@ test('How this works fits every phone, either way round', async (site, browser) 
       await fits('first demo');
       const { y, height } = await button(page, "I'm ready").boundingBox();
       assert.ok(y + height <= size.height - size.homeBar, "I'm ready is clear of the home bar");
+    }
+  };
+  await Promise.all([IPHONE, MINI_IPHONE, SMALL_IPHONE].map(check));
+  return { errors: contexts.flatMap((context) => context.errors) };
+});
+
+test('Today and the new screens fit every phone, with the longest names', async (site, browser) => {
+  const contexts = [];
+  const six = c.shapes.map((shape) => shape.id);
+  const stuck = () => {
+    let p = settled();
+    for (let i = 4; i > 0; i--) [p] = playDay(p, ago(i), () => 'nearly');
+    return p;
+  };
+  const states = [
+    chooseShape(c, chooseKey(c, settled(), today, 'Gb'), today, 'minorFromThree'),
+    chooseShape(c, chooseKey(c, settled(), today, 'F'), today, 'minorFromThree'),
+    settled(),
+    stuck(),
+    chooseKey(c, withMastered(settled(), ...six), today, 'Db'),
+  ];
+  const check = async (viewport) => {
+    for (const [i, state] of states.entries()) {
+      const context = await seasoned(browser, site.url, { viewport }, state);
+      contexts.push(context);
+      const page = await openOn(context, site);
+      const fits = async (what, mayScroll = false) => {
+        const { over, broken } = await page.evaluate(() => {
+          const s = document.querySelector('.screen');
+          /** Text that is cut off, or runs outside its tile. */
+          const broken = [...s.querySelectorAll('p, b, small, span, h1, h2, button')].filter((e) => {
+            const tile = (e.closest('.tile, .neck, .bar') ?? s).getBoundingClientRect();
+            const { left, right } = e.getBoundingClientRect();
+            // The tap area around Sits on the 6 is meant to stick out.
+            const cut = !e.matches('.on-the-six, :has(> .on-the-six)') && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 1;
+            return cut || right > tile.right + 1 || left < tile.left - 1;
+          });
+          return { over: [s.scrollHeight - s.clientHeight, s.scrollWidth - s.clientWidth], broken: broken.map((e) => e.textContent) };
+        });
+        const where = `${what}, state ${i}, at ${viewport.width} x ${viewport.height}`;
+        assert.deepEqual(mayScroll ? [0, over[1]] : over, [0, 0], where);
+        assert.deepEqual(broken, [], where);
+      };
+      /** A shape's name is always on one line. */
+      const oneLine = async (locator) => {
+        const lines = await locator.evaluateAll((all) =>
+          all.map((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))),
+        );
+        assert.ok(lines.length > 0 && lines.every((n) => n === 1), `${lines} lines`);
+      };
+      await fits('Today');
+      await oneLine(page.locator('.parts div > b'));
+      const pillButton = page.locator('.on-the-six');
+      if (await pillButton.count()) {
+        // What a finger can hit is 44 high, and clear of Start and everything else that can be tapped.
+        const { x, y, width, height } = await pillButton.boundingBox();
+        const hit = (dy) =>
+          page.evaluate(([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('.on-the-six')), [x + width / 2, y + height / 2 + dy]);
+        assert.deepEqual([await hit(-21), await hit(21)], [true, true]);
+        const startAt = await page.locator('.start').boundingBox();
+        assert.ok(startAt.y - (y + height / 2 + 22) > 30, 'a finger clear of Start');
+        await pillButton.click();
+        await fits('Sits on the 6');
+        await settle(page);
+        await button(page, 'Back to Today').click();
+      }
+      if (await button(page, 'Change key').count()) {
+        await button(page, 'Change key').click();
+        await fits('Change key');
+        await button(page, 'Today').click();
+        await button(page, 'Change shape').click();
+        await fits('Change shape');
+        await oneLine(page.locator('.shape-row b'));
+        await button(page, 'Today').click();
+      }
+      await button(page, 'Progress').click();
+      await fits('Progress', true);
+      await oneLine(page.locator('.shape-row b'));
+      const list = await page.locator('.list').boundingBox();
+      const nav = await page.locator('.nav').boundingBox();
+      assert.ok(list.y + list.height < nav.y, 'all six rows are in view');
+      for (const { name } of i === 0 ? c.shapes : []) {
+        await page.getByRole('button', { name: new RegExp(`^${name},`) }).click();
+        await fits(name, true);
+        await oneLine(page.locator('.one-shape h1'));
+        await button(page, 'Progress').click();
+      }
+      await button(page, 'Today').click();
+      await start(page);
+      await text(page, 'Get set').waitFor();
+      await fits('Get set');
+      await oneLine(page.locator('.bar b').first());
+      await pause(page);
+      await fits('Paused');
     }
   };
   await Promise.all([IPHONE, MINI_IPHONE, SMALL_IPHONE].map(check));

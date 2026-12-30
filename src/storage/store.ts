@@ -1,5 +1,5 @@
 import { noProgress, type Progress } from '../progress/types.ts';
-import { readSaved, toSaved } from './schema.ts';
+import { isOld, readSaved, toSaved } from './schema.ts';
 
 const DB = 'lowdown';
 const STORE = 'saved';
@@ -47,8 +47,25 @@ async function withSaved<T>(mode: IDBTransactionMode, work: (raw: unknown, store
 
 const read = (raw: unknown): Progress => (raw === undefined ? noProgress() : readSaved(raw));
 
+/**
+ * Writes the new record. If the one it replaces is from an older version, that one is kept as it was,
+ * under a name of its own. Both happen in one transaction, so it is all or nothing.
+ */
+function put(store: IDBObjectStore, raw: unknown, progress: Progress): void {
+  if (raw !== undefined && isOld(raw)) {
+    store.put(raw, `version-${(raw as { version: number }).version}-${new Date().toISOString()}`);
+  }
+  store.put(toSaved(progress), PROGRESS);
+}
+
 /** Throws UnreadableError if there is data this app can't read. The data is left alone. */
-export const loadProgress = (): Promise<Progress> => withSaved('readonly', read);
+export async function loadProgress(): Promise<Progress> {
+  const { progress, old } = await withSaved('readonly', (raw) => ({ progress: read(raw), old: raw !== undefined && isOld(raw) }));
+  if (!old) return progress;
+  // Convert once, on the first open. If the phone can't save it now, the old record is still there to
+  // read again next time, and the next save converts it.
+  return updateProgress((converted) => converted).catch(() => progress);
+}
 
 /**
  * Changes the saved progress and returns the new version. Throws, changing nothing, if the save
@@ -57,22 +74,34 @@ export const loadProgress = (): Promise<Progress> => withSaved('readonly', read)
 export const updateProgress = (change: (progress: Progress) => Progress): Promise<Progress> =>
   withSaved('readwrite', (raw, store) => {
     const next = change(read(raw));
-    store.put(toSaved(next), PROGRESS);
+    put(store, raw, next);
     return next;
   });
+
+const setAsideName = (now = new Date()) => `set-aside-${now.toISOString()}`;
+
+function isCurrent(raw: unknown): boolean {
+  try {
+    readSaved(raw);
+    return !isOld(raw);
+  } catch {
+    return false;
+  }
+}
 
 /** Puts a restored backup in place. Keeps what was there, in case it is ever needed. */
 export const replaceProgress = (progress: Progress): Promise<Progress> =>
   withSaved('readwrite', (raw, store) => {
-    if (raw !== undefined) store.put(raw, BEFORE_RESTORE);
+    // One that couldn't be read or converted may be the only copy, so a later restore mustn't replace it.
+    if (raw !== undefined) store.put(raw, isCurrent(raw) ? BEFORE_RESTORE : setAsideName());
     store.put(toSaved(progress), PROGRESS);
     return progress;
   });
 
 /** For when saved data can't be read and the player starts anyway. The old data is kept to one side. */
-export const setAsideAndStartFresh = (now = new Date()): Promise<Progress> =>
+export const setAsideAndStartFresh = (now?: Date): Promise<Progress> =>
   withSaved('readwrite', (raw, store) => {
-    if (raw !== undefined) store.put(raw, `set-aside-${now.toISOString()}`);
+    if (raw !== undefined) store.put(raw, setAsideName(now));
     const fresh = noProgress();
     store.put(toSaved(fresh), PROGRESS);
     return fresh;

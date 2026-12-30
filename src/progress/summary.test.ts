@@ -1,139 +1,240 @@
 import { describe, expect, it } from 'vitest';
 import { curriculum as c } from '../data/curriculum.ts';
-import type { ExerciseId } from '../data/types.ts';
-import { applyResult, changeResult, explain, setShowing } from './rules.ts';
+import type { ExerciseId, KeyId, ShapeId } from '../data/types.ts';
+import { DAY, day, goIn, playDay, playNext, settled, withMastered } from './play.testing.ts';
+import { chooseKey, chooseShape } from './practice.ts';
+import { explain, setShowing, undoResult } from './rules.ts';
 import { summarise } from './summary.ts';
 import { noProgress, type FinishedGo, type Progress } from './types.ts';
 
-const base: FinishedGo = { box: 'home:G', exercise: 'anyOrder', tempo: 90, shapeShown: false, result: 'clean', date: '2026-03-02' };
-const play = (p: Progress, go: Partial<FinishedGo> = {}) => applyResult(c, p, { ...base, ...go });
-const say = (p: Progress, go: Partial<FinishedGo> = {}) => summarise(c, p, play(p, go), { ...base, ...go });
-const freshDay = (p: Progress): Progress => ({ ...p, practice: null });
-const dayOf = (p: Progress, date: string, exercises: ExerciseId[] = ['anyStart', 'anyOrder', 'inASong']) =>
-  freshDay(exercises.reduce((now, exercise) => play(now, { exercise, tempo: 100, date }), p));
+type Turn = Partial<Omit<FinishedGo, 'box'>> & { shape?: ShapeId; key?: KeyId };
+const play = (p: Progress, turn: Turn = {}) => {
+  const { shape = 'major', key = 'G', exercise = 'anyOrder', date = DAY, ...more } = turn;
+  return goIn(p, shape, key, exercise, date, more);
+};
+/** The words after the last go. */
+const saved = (after: Progress) => summarise(c, undoResult(c, after), after, after.last!.go);
+const say = (p: Progress, turn?: Turn) => saved(play(p, turn));
+/** Clean keys in the Minor scale, one a day, before today. */
+const earned = (exercise: ExerciseId, ...keys: KeyId[]) => (p: Progress) =>
+  keys.reduce((now, key, i) => ({ ...play(now, { shape: 'minor', exercise, key, date: day(i - 9) }), practice: null }), p);
+const onMinor = { shape: 'minor', exercise: 'inASong', key: 'Eb' } as const;
 
-describe('result saved', () => {
-  it('first clean day', () => {
-    expect(say(noProgress())).toMatchObject({
+describe('the first tile', () => {
+  it('a clean key: first, second, and all three', () => {
+    expect(say(settled(), onMinor)).toMatchObject({
       headline: 'Clean.',
-      about: {
-        label: 'Any order, Home in G',
-        title: '1 of 2 days',
-        days: 1,
-        lines: ["One more clean go at 90 BPM, on another day, and it's passed."],
-      },
-      next: { label: 'Next', title: 'In a song', line: 'Home in G, 70 BPM.' },
-      nextExercise: 'inASong',
+      won: null,
+      about: { label: 'Minor scale, In a song', title: '1 of 3 keys', marks: ['Eb'], lines: ['Two more, in other keys on other days.'] },
+    });
+    expect(say(earned('inASong', 'A')(settled()), onMinor).about).toMatchObject({
+      title: '2 of 3 keys',
+      marks: ['A', 'Eb'],
+      lines: ['One more, in another key on another day.'],
+    });
+    expect(say(earned('inASong', 'A', 'D')(settled()), onMinor).about).toMatchObject({
+      title: 'All 3 keys',
+      marks: ['A', 'D', 'Eb'],
+      lines: ['1 of 3 exercises done.'],
     });
   });
-  it('already counted today', () => {
-    const p = freshDay(play(noProgress()));
-    expect(say(p).about).toMatchObject({ title: '1 of 2 days', lines: ['Today is already counted. Come back another day.'] });
-  });
-  it('second day', () => {
-    expect(say(dayOf(noProgress(), '2026-03-01', ['anyOrder']))).toMatchObject({ about: { title: 'Passed', days: null } });
-  });
-  it('box mastered on the last go, then the next box', () => {
-    let p = dayOf(noProgress(), '2026-03-01');
-    p = play(play(p, { exercise: 'anyStart', tempo: 100 }), { exercise: 'anyOrder' });
-    expect(say(p, { exercise: 'inASong', tempo: 100 })).toMatchObject({
-      headline: 'Home in G is yours.',
-      about: { title: 'Mastered', tick: true },
-      next: { label: 'Next time', title: 'Home in A', line: 'Done for today.' },
-      nextExercise: null,
+  it('already counted, by day and by key, with the day first', () => {
+    const today = play(earned('inASong', 'A')(settled()), onMinor);
+    expect(say(today, { ...onMinor, key: 'F' }).about).toMatchObject({
+      title: '2 of 3 keys',
+      lines: ['Today is already counted. Try another key tomorrow.'],
+    });
+    expect(say(today, onMinor).about.lines).toEqual(['Today is already counted. Try another key tomorrow.']);
+    expect(say(today, { ...onMinor, date: day(1) }).about).toMatchObject({
+      title: '2 of 3 keys',
+      marks: ['A', 'Eb'],
+      lines: ['E flat is already counted. Try another key.'],
     });
   });
-  it('clean, below target', () => {
-    expect(say(noProgress(), { tempo: 80 })).toMatchObject({
-      about: { label: 'Best clean tempo', title: '80 BPM' },
-      next: { title: '90 BPM', line: 'Same again, a touch quicker.' },
+  it('Clean again, with the exercise already done', () => {
+    expect(say(earned('inASong', 'A', 'D', 'F')(settled()), onMinor).about).toMatchObject({
+      title: 'Still got it.',
+      marks: null,
+      lines: ['In a song: all 3 keys.'],
     });
   });
-  it('clean, shape showing', () => {
-    const p = setShowing(c, noProgress(), 'home:G', true);
-    expect(say(p, { shapeShown: true })).toMatchObject({
-      about: { title: 'Now hide it.' },
-      next: { title: '90 BPM', line: 'Same tempo, shape hidden.' },
+  it('a key filled, with and without the Major scale still to master', () => {
+    expect(say(settled(), { key: 'Eb' }).about).toMatchObject({
+      label: 'Major scale, Any order',
+      title: 'E flat is filled.',
+      lines: ['1 of 12 keys. Any order: 1 of 3 keys.'],
     });
+    const mastered = withMastered(settled(), 'major');
+    expect(say(mastered, { key: 'Eb' }).about).toMatchObject({ title: 'E flat is filled.', lines: ['1 of 12 keys.'] });
+    // Filled before, so it says what it always says.
+    expect(say({ ...mastered, filledKeys: ['Eb'] }, { key: 'Eb' }).about).toMatchObject({ title: 'Still mastered', lines: ['Still got it.'] });
   });
-  it('says when the shape goes back to hidden after a first go', () => {
-    const shown = { tempo: 70, shapeShown: true } as const;
-    expect(say(noProgress(), { ...shown, result: 'nearly' }).next).toMatchObject({ line: 'Same tempo. Go again.', hidesShape: true });
-    expect(say(noProgress(), { ...shown, result: 'notYet' }).next).toMatchObject({ title: '60 BPM', hidesShape: true });
-    // Clean has its own words. A box that starts showing stays showing. Hidden all along is no surprise.
-    expect(say(noProgress(), { ...shown, result: 'clean' }).next.hidesShape).toBe(false);
-    expect(say(setShowing(c, noProgress(), 'home:G', true), { ...shown, result: 'nearly' }).next.hidesShape).toBe(false);
-    expect(say(noProgress(), { tempo: 70, result: 'nearly' }).next.hidesShape).toBe(false);
-    // Nothing to say when another exercise is next.
-    const last = play(play(noProgress(), { ...shown, result: 'nearly' }), { ...shown, result: 'nearly' });
-    expect(say(last, { ...shown, result: 'nearly' }).next.hidesShape).toBe(false);
-  });
-  it('keeps what has been explained through a result and a change of result', () => {
-    const p = explain(noProgress(), 'anyStart', 'anyOrder', 'anyStart');
-    expect(p.explained).toEqual(['anyStart', 'anyOrder']);
-    expect(changeResult(c, play(p), 'nearly').explained).toEqual(['anyStart', 'anyOrder']);
-  });
-  it('nearly, once then twice', () => {
-    const n = { tempo: 80, result: 'nearly' } as const;
-    expect(say(noProgress(), n)).toMatchObject({
-      headline: 'Nearly.',
-      about: { label: 'Best clean tempo', title: 'No clean go yet' },
-      next: { title: '80 BPM', line: 'Same tempo. Go again.' },
-    });
-    expect(say(play(noProgress(), n), n).next).toMatchObject({ title: '70 BPM', line: 'A touch slower.' });
-  });
-  it('not yet, and at 50 BPM', () => {
-    expect(say(noProgress(), { result: 'notYet' })).toMatchObject({
+  it('below target, showing, Nearly and Not yet', () => {
+    expect(say(settled(), { tempo: 80 }).about).toMatchObject({ label: 'Best clean tempo', title: '80 BPM' });
+    expect(say(settled(), { tempo: 60, shapeShown: true }).about.title).toBe('Now hide it.');
+    expect(say(settled(), { tempo: 80, result: 'nearly' }).about).toMatchObject({ label: 'Best clean tempo', title: 'No clean go yet' });
+    expect(say(settled(), { result: 'notYet' })).toMatchObject({
       headline: 'Not yet.',
       about: { title: "That's fine. Slow it down.", lines: ['If your hand hurts, stop for the day.'], offerShape: false },
-      next: { title: '80 BPM' },
     });
-    expect(say(noProgress(), { result: 'notYet', tempo: 50 })).toMatchObject({
+  });
+  it('at 50 BPM offers the shape, if it is hidden', () => {
+    const warm = play(settled(), { exercise: 'anyStart' });
+    expect(say(warm, { result: 'notYet', tempo: 50 })).toMatchObject({
       about: { title: 'Want to see the shape?', offerShape: true, lines: ['If your hand hurts, stop for the day.'] },
-      next: { title: '50 BPM', line: 'Same tempo.' },
+      next: { title: '50 BPM', lines: ['Same tempo.'] },
     });
-  });
-  it('at 50 BPM with the shape showing, says go again, not slow down', () => {
-    const p = setShowing(c, noProgress(), 'home:G', true);
-    expect(say(p, { result: 'notYet', tempo: 50, shapeShown: true })).toMatchObject({
+    const showing = setShowing(c, warm, 'major', true);
+    expect(say(showing, { result: 'notYet', tempo: 50, shapeShown: true })).toMatchObject({
       about: { title: "That's fine. Go again.", offerShape: false },
-      next: { title: '50 BPM', line: 'Same tempo.' },
+      next: { title: '50 BPM', lines: ['Same tempo.'] },
     });
-  });
-  it('a second Nearly in a row at 50 BPM offers the shape, if it is hidden', () => {
     const n = { tempo: 50, result: 'nearly' } as const;
-    expect(say(noProgress(), n)).toMatchObject({ about: { title: 'No clean go yet', offerShape: false } });
-    expect(say(play(noProgress(), n), n)).toMatchObject({
-      about: { label: 'Any order, Home in G', title: 'Want to see the shape?', lines: [], offerShape: true },
-      next: { title: '50 BPM', line: 'Same tempo.' },
-    });
-    const showing = setShowing(c, noProgress(), 'home:G', true);
-    expect(say(play(showing, n), n)).toMatchObject({
-      about: { label: 'Best clean tempo', offerShape: false },
-      next: { title: '50 BPM', line: 'Same tempo. Go again.' },
-    });
-    // At 60 there is still somewhere slower to go.
-    const at60 = { ...n, tempo: 60 };
-    expect(say(play(noProgress(), at60), at60)).toMatchObject({ about: { offerShape: false }, next: { title: '50 BPM' } });
-    // A Clean in between starts the count again.
-    expect(say(play(play(noProgress(), n), { tempo: 50 }), n).about.offerShape).toBe(false);
+    expect(say(settled(), n).about).toMatchObject({ title: 'No clean go yet', offerShape: false });
+    // A second Nearly in a row. The next go is another shape by then, so nothing is said about this tempo.
+    expect(say(play(settled(), n), n).about).toMatchObject({ label: 'Major scale, Any order', title: 'Want to see the shape?', offerShape: true });
+    expect(say(play(showing, n), n).about).toMatchObject({ label: 'Best clean tempo', offerShape: false });
+    expect(say(play(settled(), { ...n, tempo: 60 }), { ...n, tempo: 60 }).about.offerShape).toBe(false);
   });
-  it('a return visit never shows clean days', () => {
-    const p = dayOf(dayOf(noProgress(), '2026-02-01'), '2026-02-02');
-    const about = (result: FinishedGo['result']) => say(p, { result }).about;
-    expect(about('clean')).toMatchObject({ title: 'Still mastered', tick: true, days: null, lines: ['Still got it.'] });
+  it('a visit never shows clean keys', () => {
+    const p = chooseShape(c, withMastered(settled(), 'minor'), DAY, 'minor');
+    const about = (result: FinishedGo['result']) => say(p, { ...onMinor, result }).about;
+    expect(about('clean')).toMatchObject({ title: 'Still mastered', tick: true, marks: null, lines: ['Still got it.'] });
     expect(about('nearly').lines).toEqual(['This one stays yours.']);
     expect(about('notYet').lines).toEqual(['This one stays yours. If your hand hurts, stop for the day.']);
-    expect(say(p, { exercise: 'inASong', result: 'nearly' }).next).toMatchObject({
-      title: 'Done for today.',
-      line: 'Home in G is still yours.',
+  });
+});
+
+describe('the next tile', () => {
+  const atStart = (p: Progress, key = 'D') => chooseKey(c, p, DAY, key);
+  const goes = (p: Progress, count: number, answer = () => 'nearly' as const as FinishedGo['result']) => {
+    let now = p;
+    for (let i = 0; i < count; i++) now = playNext(now, DAY, answer);
+    return saved(now).next;
+  };
+
+  it('the same shape: the exercise, then the shape, key, tempo and setting', () => {
+    expect(goes(atStart(settled()), 1)).toMatchObject({
+      label: 'Next',
+      title: 'Any order',
+      lines: ['Major scale, key of D. 60 BPM. Shape hidden.'],
     });
+  });
+  it('the same exercise: the tempo', () => {
+    const p = play(settled(), { exercise: 'anyStart' });
+    expect(say(p, { tempo: 60, result: 'nearly' }).next).toMatchObject({ title: '60 BPM', lines: ['Same tempo. Go again.'] });
+    expect(say(p, { tempo: 60 }).next).toMatchObject({ title: '70 BPM', lines: ['Same again, a touch quicker.'] });
+    expect(say(p, { tempo: 70, result: 'notYet' }).next).toMatchObject({ title: '60 BPM', lines: ['A touch slower.'] });
+    expect(say(p, { tempo: 60, shapeShown: true }).next).toMatchObject({ title: '60 BPM', lines: ['Same tempo, shape hidden.'] });
+  });
+  it('says when the shape goes back to hidden after a go that showed it', () => {
+    const p = play(settled(), { exercise: 'anyStart' });
+    const shown = { tempo: 60, shapeShown: true } as const;
+    expect(say(p, { ...shown, result: 'nearly' }).next).toMatchObject({ lines: ['Same tempo. Go again.'], hidesShape: true });
+    // Clean has its own words. A shape that is set to showing stays showing. Hidden all along is no surprise.
+    expect(say(p, shown).next.hidesShape).toBe(false);
+    expect(say(setShowing(c, p, 'major', true), { ...shown, result: 'nearly' }).next.hidesShape).toBe(false);
+    expect(say(p, { tempo: 60, result: 'nearly' }).next.hidesShape).toBe(false);
+  });
+  it('a new shape, in the same key', () => {
+    expect(goes(atStart(settled()), 3)).toMatchObject({
+      label: 'Next, new shape',
+      title: 'Minor scale',
+      lines: ['Key of D. Sits on the 6.', 'Any start, 70 BPM. Shape showing.'],
+    });
+    expect(goes(atStart(chooseShape(c, settled(), DAY, 'pentatonic')), 3).lines[0]).toBe('Key of D.');
+  });
+  it('a new shape that moves off open strings says why', () => {
+    expect(goes(settled(), 3)).toMatchObject({
+      title: 'Minor scale',
+      lines: ['Now key of E, for no open strings.', 'Any start, 70 BPM. Shape showing.'],
+    });
+  });
+  it('back to the Major scale for the song, then the new shape again', () => {
+    expect(goes(settled(), 6)).toMatchObject({
+      label: 'Next, back to',
+      title: 'Major scale',
+      lines: ['Key of G.', 'In a song, 70 BPM. Shape hidden.'],
+    });
+    expect(goes(settled(), 7)).toMatchObject({ label: 'Next, new shape', title: 'Minor scale' });
+  });
+  it('a return visit', () => {
+    const p = chooseShape(c, withMastered(settled(), 'blues'), DAY, 'blues');
+    expect(goes(atStart(p), 3)).toMatchObject({ label: 'Next, back to', title: 'Blues scale' });
+  });
+  it('says the shape is showing before a first ever go, whatever its setting', () => {
+    expect(goes(explain(noProgress(), 'anyStart'), 1).lines).toEqual(['Major scale, key of G. 60 BPM. Shape showing.']);
   });
   it('practice over', () => {
-    const p = play(noProgress(), { exercise: 'inASong', result: 'nearly' });
-    expect(say(p, { exercise: 'inASong', result: 'nearly' })).toMatchObject({
-      next: { title: 'Done for today.', line: '2 goes. Home in G.' },
-      nextExercise: null,
+    expect(goes(atStart(settled()), 8)).toEqual({ label: '', title: 'Done for today.', lines: ['8 goes. Key of D.'], hidesShape: false });
+    const visit = atStart(chooseShape(c, withMastered(settled(), 'majorFromTwo'), DAY, 'majorFromTwo'));
+    expect(goes(visit, 7).lines).toEqual(['Major from the 2 is still yours.']);
+  });
+});
+
+describe('the big moments', () => {
+  const nearlyThere = () => {
+    let p = settled();
+    for (let i = 0; i < 2; i++) [p] = playDay(p, day(i), () => 'clean');
+    return p;
+  };
+  /** The words after the first go of the day that wins something. */
+  const winner = (p: Progress, date: string, shape: ShapeId) => {
+    let now = p;
+    do now = playNext(now, date, () => 'clean');
+    while (saved(now).won === null || now.last!.go.box.split(':')[0] !== shape);
+    return saved(now);
+  };
+
+  it('a shape mastered at the end of a practice', () => {
+    expect(winner(nearlyThere(), day(2), 'minor')).toMatchObject({
+      headline: 'Minor scale is yours.',
+      won: 'shape',
+      wonLine: 'In every key.',
+      next: { label: 'Next practice, new shape', title: 'Major pentatonic', lines: [] },
+      nextGo: null,
     });
   });
+  it('a shape mastered part-way through one', () => {
+    const won = winner(nearlyThere(), day(2), 'major');
+    expect(won).toMatchObject({ headline: 'Major scale is yours.', won: 'shape' });
+    expect(won.next).toMatchObject({ label: 'Next, new shape', title: 'Minor scale', lines: ['In a song. Key of A. 100 BPM.'] });
+  });
+  it('names a visit when that is what the next practice is', () => {
+    let p = withMastered(settled(), 'blues');
+    p = { ...p, practiceDays: 1, lastPractised: day(-1) };
+    for (let i = 0; i < 2; i++) [p] = playDay(p, day(i), () => 'clean');
+    expect(winner(p, day(2), 'minor').next).toMatchObject({ label: 'Next practice, back to', title: 'Blues scale' });
+  });
+  it('the last shape', () => {
+    const p = withMastered(nearlyThere(), 'major', 'pentatonic', 'blues', 'majorFromTwo', 'minorFromThree');
+    expect(winner(p, day(2), 'minor')).toMatchObject({
+      headline: 'All six are yours.',
+      next: { label: 'Next practice', title: 'Keep them sharp' },
+    });
+  });
+  it('the last key', () => {
+    let p = withMastered(settled(), 'major', 'minor');
+    p = { ...p, filledKeys: c.keyOrder.slice(0, 11) };
+    expect(say(p, { key: 'Gb' })).toMatchObject({
+      headline: 'All 12 keys.',
+      won: 'allKeys',
+      wonLine: 'The Major scale, anywhere on the neck.',
+    });
+    expect(say({ ...p, filledKeys: [...c.keyOrder] }, { key: 'Gb' }).won).toBeNull();
+  });
+  it('the last key and the Major scale at once', () => {
+    let p = settled();
+    for (const [i, key] of ['A', 'D'].entries())
+      for (const { id } of c.exercises) p = play(p, { exercise: id, key, date: day(i - 9) });
+    for (const id of ['anyStart', 'inASong'] as const) p = play(p, { exercise: id, key: 'F', date: day(-2) });
+    p = { ...p, practice: null, filledKeys: c.keyOrder.slice(0, 11) };
+    expect(say(p, { key: 'Gb' })).toMatchObject({ headline: 'Major scale is yours.', won: 'shape', wonLine: 'All 12 keys are filled.' });
+  });
+});
+
+it('keeps what has been explained through a result', () => {
+  const p = explain(noProgress(), 'anyStart', 'anyOrder', 'anyStart');
+  expect(play(p).explained).toEqual(['anyStart', 'anyOrder']);
+  expect(undoResult(c, play(p)).explained).toEqual(['anyStart', 'anyOrder']);
 });

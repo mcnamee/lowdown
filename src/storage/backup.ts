@@ -1,5 +1,4 @@
 import type { Curriculum } from '../data/types.ts';
-import { boxIdOf } from '../music/neck.ts';
 import { localDate, type Progress } from '../progress/types.ts';
 import { readSaved, toSaved, UnreadableError } from './schema.ts';
 
@@ -25,10 +24,34 @@ export function readBackup(c: Curriculum, text: string): Backup {
   const at = new Date(typeof savedAt === 'string' ? savedAt : NaN);
   if (app !== 'lowdown' || Number.isNaN(at.getTime())) throw new UnreadableError('invalid', 'Not a lowdown backup');
   const progress = readSaved(file);
-  const known = new Set<string>(c.boxes.map(boxIdOf));
-  const used = [...Object.keys(progress.boxes), progress.practice?.box, progress.last?.go.box];
-  if (used.some((box) => box !== undefined && !known.has(box))) throw new UnreadableError('invalid', 'Unknown box');
+  checkNames(c, progress);
   return { savedAt: at, progress };
+}
+
+/** Every shape and key must be one the app can open. */
+function checkNames(c: Curriculum, p: Progress): void {
+  const known = (all: readonly { id: string }[], used: (string | null | undefined)[]) =>
+    used.every((id) => id == null || all.some((one) => one.id === id));
+  const { practice, run, last } = p;
+  const shapes = Object.values(p.shapes);
+  const goBox = last?.go.box.split(':');
+  const shapesUsed = [
+    ...Object.keys(p.shapes),
+    p.chosenShape,
+    ...p.waitingShapes,
+    run?.shape,
+    last?.before.run?.shape,
+    goBox?.[0],
+    ...[practice, last?.before.practice].flatMap((one) => [one?.shape, ...(one?.goes ?? []).map((go) => go.shape)]),
+  ];
+  const keysUsed = [
+    ...p.filledKeys,
+    ...shapes.flatMap((shape) => Object.keys(shape.keys)),
+    ...shapes.flatMap((shape) => Object.values(shape.exercises).flatMap((e) => e.cleanKeys.map((clean) => clean.key))),
+    ...[practice, last?.before.practice].flatMap((one) => [one?.key, ...(one?.goes ?? []).map((go) => go.key)]),
+    goBox?.[1],
+  ];
+  if (!known(c.shapes, shapesUsed) || !known(c.keys, keysUsed)) throw new UnreadableError('invalid', 'Unknown shape or key');
 }
 
 /** Opens the share sheet, or downloads the file where there isn't one. Call straight from a tap. */
