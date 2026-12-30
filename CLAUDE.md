@@ -74,10 +74,12 @@ Confirmed:
 - Uses an iPhone (iOS)
 - Progress is stored on the phone only, with no account or server
 - The app can sit at a public web address
-- Progress is per shape, not per key, because a shape slides to every key. Each practice is the major scale in a changing key, then a new shape, then a riff worth showing off. See `docs/briefs/v2.md`
+- Progress is per shape, not per key, because a shape slides to every key. Each practice is the major scale in a changing key, then a new shape, then both in a song, then a lick worth showing off. See `docs/briefs/v2.md` and `docs/briefs/licks.md`
 - Wants shapes called by their common names (major scale, pentatonic, blues scale), not made-up ones
 - Isn't sure whether church counts minor songs from the 6. Keep counting from the major 1 unless the player says otherwise
 - Needs the app explained before it moves: nothing starts without a tap
+- Has tested version two on their iPhone and says it works well
+- Says "lick". Use that word, not riff
 
 If the player corrects something, update this file.
 
