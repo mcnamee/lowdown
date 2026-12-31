@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 export const v1 = readFileSync(new URL('../../docs/curriculum/v1.md', import.meta.url), 'utf8');
 export const v2 = readFileSync(new URL('../../docs/curriculum/v2.md', import.meta.url), 'utf8');
 
+export const licksDoc = readFileSync(new URL('../../docs/curriculum/licks.md', import.meta.url), 'utf8');
+
 /** The names v1.md uses, and the ones the app uses now. */
 export const NEW_NAMES: Record<string, string> = {
   Home: 'Major scale',

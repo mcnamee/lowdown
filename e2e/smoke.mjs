@@ -32,6 +32,7 @@ import {
   turn,
 } from './harness.mjs';
 
+const recordings = JSON.parse(readFileSync(new URL('../src/audio/kit/index.json', import.meta.url), 'utf8'));
 const tests = [];
 const test = (name, run) => tests.push({ name, run });
 const FAST = 40;
@@ -863,6 +864,29 @@ const download = (page) =>
     await registration.update();
     while (!registration.waiting) await new Promise((r) => setTimeout(r, 50));
   });
+
+test('the recordings for licks are saved for offline, and never hold up the first screen', async (site, browser) => {
+  const context = await phone(browser);
+  const page = await context.newPage();
+  const asked = [];
+  // By the page itself. The service worker saves them later, in the background.
+  page.on('request', (r) => r.url().endsWith('.mp3') && !r.serviceWorker() && asked.push(r.url()));
+  await page.goto(site.url);
+  await page.locator('.start').waitFor();
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  assert.deepEqual(asked, []);
+  await context.setOffline(true);
+  const found = await page.evaluate(async () => {
+    const urls = [];
+    for (const name of await caches.keys()) urls.push(...(await (await caches.open(name)).keys()).map((r) => r.url));
+    const [url] = urls.filter((u) => u.endsWith('.mp3'));
+    const bytes = await (await fetch(url)).arrayBuffer();
+    return { size: bytes.byteLength, seconds: (await new OfflineAudioContext(1, 1, 48_000).decodeAudioData(bytes)).duration };
+  });
+  assert.equal(found.size, recordings.bytes);
+  assert.ok(found.seconds > recordings.seconds, `${found.seconds} seconds`);
+  return context;
+});
 
 test('an update waits for the next open, and never stops a go', async (site, browser) => {
   const folder = await buildNewVersion();

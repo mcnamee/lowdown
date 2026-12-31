@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { curriculum as c } from '../data/curriculum.ts';
-import { Beat, hitsAt, type BeatRequest } from './beat.ts';
+import { licks } from '../data/licks.ts';
+import { lickLine } from '../music/lick.ts';
+import { Beat, hitsAt, type DrumRequest, type LickRequest } from './beat.ts';
 import { DRUMS, drumSamples } from './drums.ts';
+import type { Kit } from './kit.ts';
 
 /** An audio clock the test moves by hand, along with the timers. */
 class FakeContext extends EventTarget {
@@ -13,7 +16,7 @@ class FakeContext extends EventTarget {
   destination = {};
   stuck = false;
   hits: { at: number; stopped: number | null; length: number }[] = [];
-  gain = { setTargetAtTime: vi.fn() };
+  gain = { setTargetAtTime: vi.fn(), setValueAtTime() {}, linearRampToValueAtTime() {} };
   async resume() {
     if (!this.stuck) this.state = 'running';
   }
@@ -28,7 +31,10 @@ class FakeContext extends EventTarget {
     this.dispatchEvent(new Event('statechange'));
   }
   createGain() {
-    return { gain: this.gain, connect() {} };
+    return { gain: this.gain, connect: (to: object) => to };
+  }
+  createWaveShaper() {
+    return { connect() {} };
   }
   createBuffer(_: number, length: number) {
     return { length, copyToChannel() {} };
@@ -37,10 +43,11 @@ class FakeContext extends EventTarget {
     const hit = { at: -1, stopped: null as number | null, length: 0 };
     const { hits } = this;
     return {
+      playbackRate: { value: 1, setValueAtTime() {}, exponentialRampToValueAtTime() {} },
       set buffer(b: { length: number }) {
         hit.length = b.length;
       },
-      connect() {},
+      connect: (to: object) => to,
       start(at: number) {
         hit.at = at;
         hits.push(hit);
@@ -69,7 +76,7 @@ async function begin(promise: Promise<void>) {
 }
 
 const drums = c.exercises[0]!.drums;
-const request = (more: Partial<BeatRequest> = {}): BeatRequest => ({ tempo: 100, slots: 128, drums, restartEvery: 8, ...more });
+const request = (more: Partial<DrumRequest> = {}): DrumRequest => ({ tempo: 100, slots: 128, drums, restartEvery: 8, ...more });
 const heard = () => audio.hits.filter((h) => h.stopped === null || h.stopped > h.at + 0.001);
 const times = () => [...new Set(heard().map((h) => h.at))].sort((a, b) => a - b);
 
@@ -304,5 +311,78 @@ describe('pause and carry on', () => {
     await Promise.all([first, second]);
     const [a, b] = times();
     expect(b! - a!).toBeCloseTo(60 / 140, 6);
+  });
+});
+
+describe('a lick', () => {
+  const take = { start: 0, length: 1.6, gain: 1 };
+  const kit: Kit = { buffer: { length: 9 } as AudioBuffer, note: () => take, dead: () => take, drum: () => take };
+  /** Slow Pour swings 62, so the "e" and "a" are 0.24 of a sixteenth late. */
+  const slowPour = licks.find((l) => l.name === 'Slow Pour')!;
+  const lick = (more: Partial<LickRequest> = {}, bar: number | null = null): LickRequest => ({
+    tempo: 50,
+    slots: 128,
+    restartEvery: 16,
+    line: lickLine(c, slowPour, 'D', { bar, bass: true }),
+    kit,
+    ...more,
+  });
+  const st = 0.3;
+
+  it('shows sixteenths, and moves on with the swing', async () => {
+    await begin(beat.start(lick()));
+    const zero = Math.min(...audio.hits.map((h) => h.at)) + 0.004 + 16 * st;
+    const at = async (slots: number) => {
+      await pass(zero + slots * st - audio.currentTime, 0.01);
+      return beat.position();
+    };
+    expect(await at(-8 + 0.1)).toMatchObject({ phase: 'countIn', slot: -8 });
+    expect(await at(1.15)).toMatchObject({ phase: 'playing', slot: 0 });
+    expect(await at(1.35)).toMatchObject({ slot: 1 });
+    expect(await at(2.1)).toMatchObject({ slot: 2 });
+    expect(await at(17.15)).toMatchObject({ slot: 16 });
+    expect(await at(17.35)).toMatchObject({ slot: 17 });
+  });
+
+  it('plays a tapped note, damps it for the next, and does nothing during a go', async () => {
+    const note = { midi: 40, play: 'pluck' as const };
+    await begin(beat.hear(kit, note));
+    expect(beat.state.status).toBe('stopped');
+    await begin(beat.hear(kit, { ...note, play: 'dead' }));
+    const [first, second] = audio.hits;
+    expect(first!.stopped).toBeLessThan(second!.at + 0.05);
+    await begin(beat.start(lick()));
+    expect(second!.stopped).not.toBeNull();
+    const booked = audio.hits.length;
+    await beat.hear(kit, note);
+    expect(audio.hits).toHaveLength(booked);
+  });
+
+  it('loops one bar until it is stopped, without drifting', async () => {
+    await begin(beat.start(lick({ slots: Infinity }, 1)));
+    await pass(4.8 * 11);
+    const all = times();
+    const kicks = all.filter((t) => Math.abs(((t - all[0]!) / (16 * st)) % 1) < 1e-6);
+    expect(kicks.length).toBeGreaterThan(10);
+    expect(beat.state.status).toBe('running');
+    const before = audio.hits.length;
+    beat.stop();
+    await pass(5);
+    expect(audio.hits).toHaveLength(before);
+    expect(heard().every((h) => h.at <= audio.currentTime - 4.9)).toBe(true);
+  });
+
+  it('carries on from the start of the bar, after a count-in', async () => {
+    await begin(beat.start(lick()));
+    while (beat.position()!.slot < 21) await pass(0.02);
+    beat.pause('interruption');
+    await begin(beat.carryOn());
+    expect(beat.position()).toMatchObject({ phase: 'waiting', from: 16, slot: 0 });
+  });
+
+  it('finishes by itself', async () => {
+    await begin(beat.start(lick({ slots: 32 })));
+    await pass(48 * st + 0.3);
+    expect(beat.state.status).toBe('finished');
   });
 });

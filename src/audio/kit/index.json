@@ -1,0 +1,95 @@
+{
+  "attack": 0.004,
+  "lowest": 29,
+  "seconds": 56.9,
+  "bytes": 912403,
+  "kick": [
+    {"start": 0.200522, "length": 0.35, "gain": 0.5647},
+    {"start": 0.580499, "length": 0.35, "gain": 0.5647}
+  ],
+  "snare": [
+    {"start": 0.960476, "length": 0.45, "gain": 0.5176},
+    {"start": 1.440476, "length": 0.45, "gain": 0.5176}
+  ],
+  "ghost": [
+    {"start": 1.920476, "length": 0.45, "gain": 0.0753},
+    {"start": 2.400476, "length": 0.45, "gain": 0.0753}
+  ],
+  "hat": [
+    {"start": 2.880476, "length": 0.25, "gain": 0.16},
+    {"start": 3.160476, "length": 0.25, "gain": 0.16},
+    {"start": 3.440476, "length": 0.25, "gain": 0.16}
+  ],
+  "softHat": [
+    {"start": 3.720476, "length": 0.25, "gain": 0.0847},
+    {"start": 4.000476, "length": 0.25, "gain": 0.0847},
+    {"start": 4.280476, "length": 0.25, "gain": 0.0847}
+  ],
+  "openHat": [
+    {"start": 4.560476, "length": 0.5, "gain": 0.1694},
+    {"start": 5.090476, "length": 0.5, "gain": 0.1694},
+    {"start": 5.620476, "length": 0.5, "gain": 0.1694}
+  ],
+  "note": [
+    {"start": 6.150476, "length": 1.6, "gain": 0.7358},
+    {"start": 7.780476, "length": 1.6, "gain": 0.7898},
+    {"start": 9.410476, "length": 1.6, "gain": 0.7518},
+    {"start": 11.040476, "length": 1.6, "gain": 0.7707},
+    {"start": 12.670476, "length": 1.6, "gain": 0.7437},
+    {"start": 14.300476, "length": 1.6, "gain": 0.7135},
+    {"start": 15.930476, "length": 1.6, "gain": 0.7109},
+    {"start": 17.560476, "length": 1.6, "gain": 0.7008},
+    {"start": 19.190476, "length": 1.6, "gain": 0.6911},
+    {"start": 20.820476, "length": 1.6, "gain": 0.6739},
+    {"start": 22.450476, "length": 1.6, "gain": 0.6719},
+    {"start": 24.080476, "length": 1.6, "gain": 0.6529},
+    {"start": 25.710476, "length": 1.6, "gain": 0.6617},
+    {"start": 27.340476, "length": 1.6, "gain": 0.6709},
+    {"start": 28.970476, "length": 1.6, "gain": 0.6321},
+    {"start": 30.600476, "length": 1.6, "gain": 0.6286},
+    {"start": 32.230476, "length": 1.6, "gain": 0.6711},
+    {"start": 33.860476, "length": 1.6, "gain": 0.6709},
+    {"start": 35.490476, "length": 1.6, "gain": 0.7515},
+    {"start": 37.120476, "length": 1.6, "gain": 0.6594},
+    {"start": 38.750476, "length": 1.6, "gain": 0.6481},
+    {"start": 40.380476, "length": 1.6, "gain": 0.6105},
+    {"start": 42.010476, "length": 1.6, "gain": 0.5979},
+    {"start": 43.640476, "length": 1.6, "gain": 0.6254},
+    {"start": 45.270476, "length": 1.6, "gain": 0.6375},
+    {"start": 46.900476, "length": 1.6, "gain": 0.6145},
+    {"start": 48.530476, "length": 1.6, "gain": 0.6252},
+    {"start": 50.160476, "length": 1.6, "gain": 0.6176},
+    {"start": 51.790476, "length": 1.6, "gain": 0.6089}
+  ],
+  "dead": [
+    {"start": 53.420476, "length": 0.09, "gain": 0.5734},
+    {"start": 53.540476, "length": 0.09, "gain": 0.5696},
+    {"start": 53.660476, "length": 0.09, "gain": 0.561},
+    {"start": 53.780476, "length": 0.09, "gain": 0.5547},
+    {"start": 53.900476, "length": 0.09, "gain": 0.5571},
+    {"start": 54.020476, "length": 0.09, "gain": 0.6128},
+    {"start": 54.140476, "length": 0.09, "gain": 0.614},
+    {"start": 54.260476, "length": 0.09, "gain": 0.612},
+    {"start": 54.380476, "length": 0.09, "gain": 0.6119},
+    {"start": 54.500476, "length": 0.09, "gain": 0.6135},
+    {"start": 54.620476, "length": 0.09, "gain": 0.6404},
+    {"start": 54.740476, "length": 0.09, "gain": 0.6483},
+    {"start": 54.860476, "length": 0.09, "gain": 0.647},
+    {"start": 54.980476, "length": 0.09, "gain": 0.6557},
+    {"start": 55.100476, "length": 0.09, "gain": 0.6474},
+    {"start": 55.220476, "length": 0.09, "gain": 0.6866},
+    {"start": 55.340476, "length": 0.09, "gain": 0.6784},
+    {"start": 55.460476, "length": 0.09, "gain": 0.6845},
+    {"start": 55.580476, "length": 0.09, "gain": 0.6866},
+    {"start": 55.700476, "length": 0.09, "gain": 0.69},
+    {"start": 55.820476, "length": 0.09, "gain": 0.6881},
+    {"start": 55.940476, "length": 0.09, "gain": 0.686},
+    {"start": 56.060476, "length": 0.09, "gain": 0.6867},
+    {"start": 56.180476, "length": 0.09, "gain": 0.6814},
+    {"start": 56.300476, "length": 0.09, "gain": 0.6906},
+    {"start": 56.420476, "length": 0.09, "gain": 0.6848},
+    {"start": 56.540476, "length": 0.09, "gain": 0.6905},
+    {"start": 56.660476, "length": 0.09, "gain": 0.6824},
+    {"start": 56.780476, "length": 0.09, "gain": 0.691}
+  ]
+}

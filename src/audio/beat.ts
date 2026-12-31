@@ -1,6 +1,9 @@
 import type { DrumBar } from '../data/types.ts';
 import { SLOTS_PER_BAR } from '../music/go.ts';
+import { LICK_SLOTS_PER_BAR } from '../music/lick.ts';
 import { DRUMS, drumSamples, type Drum } from './drums.ts';
+import type { Kit } from './kit.ts';
+import { lickOutput, playSound, soundsAt, swung, type BassNote, type LickLine } from './lickSounds.ts';
 
 /** How far ahead hits are booked on the audio clock. Rides out a busy or slow phone. */
 const BOOK_AHEAD = 1;
@@ -9,15 +12,30 @@ const TICK_MS = 100;
 const SHORTEST_START = 0.12;
 /** A hit this late is dropped, not played in a bunch. */
 const TOO_LATE = 0.03;
+/** A tapped note comes as soon as it safely can, and is held this long. */
+const HEAR_IN = 0.02;
+const HEAR_FOR = 0.8;
 
-export interface BeatRequest {
+interface Request {
   tempo: number;
-  /** Length in eighths, without the count-in. */
+  /** Length in slots, without the count-in. Infinity plays until it is stopped. */
   slots: number;
-  drums: DrumBar;
-  /** Carry on goes back to the start of the current stretch of this many eighths. */
+  /** Carry on goes back to the start of the current stretch of this many slots. */
   restartEvery: number;
 }
+
+/** A drum beat. Its slots are eighths. */
+export interface DrumRequest extends Request {
+  drums: DrumBar;
+}
+
+/** A lick, with recorded bass and drums. Its slots are sixteenths, and it goes round until `slots` is up. */
+export interface LickRequest extends Request {
+  line: LickLine;
+  kit: Kit;
+}
+
+export type BeatRequest = DrumRequest | LickRequest;
 
 export type BeatState =
   | { status: 'stopped' | 'starting' | 'running' | 'finished' }
@@ -29,7 +47,7 @@ export type BeatState =
 
 export interface BeatPosition {
   phase: 'waiting' | 'countIn' | 'playing';
-  /** The eighth being heard now. Below `from` in a count-in. */
+  /** The slot being heard now, swing and all. Below `from` in a count-in. */
   slot: number;
   /** The slot the beat came in on, after its count-in. */
   from: number;
@@ -48,12 +66,17 @@ interface Run {
   sources: Set<AudioBufferSourceNode>;
 }
 
-const secondsPerSlot = (tempo: number): number => 60 / tempo / 2;
+const slotsPerBar = (request: BeatRequest): number => ('line' in request ? LICK_SLOTS_PER_BAR : SLOTS_PER_BAR);
+const secondsPerSlot = (request: BeatRequest): number => 240 / request.tempo / slotsPerBar(request);
+const swingOf = (request: BeatRequest): number => ('line' in request ? request.line.swing : 50);
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export class Beat {
   #context: AudioContext | null = null;
   #buffers = new Map<Drum, AudioBuffer>();
+  /** Made for the first lick. */
+  #lickOutput: AudioNode | null = null;
+  #tapped: { output: GainNode; source: AudioBufferSourceNode } | null = null;
   #run: Run | null = null;
   /** Set while starting or paused: what Carry on plays, and what the screen shows until then. */
   #resume: { request: BeatRequest; from: number; position: BeatPosition } | null = null;
@@ -107,6 +130,22 @@ export class Beat {
     await this.#begin(this.#resume.request, this.#resume.from, 0);
   }
 
+  /** One note of a lick, when it is tapped on a still screen. Does nothing during a go. Call from the tap. */
+  async hear(kit: Kit, note: Pick<BassNote, 'midi' | 'play'>): Promise<void> {
+    if (this.#state.status === 'running' || this.#state.status === 'starting') return;
+    const command = ++this.#command;
+    const context = await this.#wake();
+    if (!context || command !== this.#command) return;
+    this.#hush();
+    const { midi, play } = note;
+    const at = context.currentTime + HEAR_IN;
+    const output = context.createGain();
+    output.connect((this.#lickOutput ??= lickOutput(context)));
+    const tone = { kind: 'tone' as const, at, until: at + HEAR_FOR, midi, recording: midi, slides: [], hammered: false, handsOver: false };
+    const source = playSound(context, output, kit, play === 'dead' ? { kind: 'dead', at, midi } : tone);
+    this.#tapped = { output, source };
+  }
+
   stop(): void {
     this.#command++;
     this.#silence();
@@ -125,9 +164,10 @@ export class Beat {
     if (this.#resume) return this.#resume.position;
     if (!this.#run) return null;
     const { zero, from, request } = this.#run;
-    const exact = (this.#heardTime() - zero) / secondsPerSlot(request.tempo);
-    const slot = Math.min(Math.floor(exact + 1e-6), request.slots - 1);
-    const first = from - SLOTS_PER_BAR;
+    const exact = (this.#heardTime() - zero) / secondsPerSlot(request);
+    const straight = Math.floor(exact + 1e-6);
+    const slot = Math.min(exact + 1e-6 < swung(straight, swingOf(request)) ? straight - 1 : straight, request.slots - 1);
+    const first = from - slotsPerBar(request);
     if (slot < first) return { phase: 'waiting', slot: first, from };
     return { phase: slot < from ? 'countIn' : 'playing', slot, from };
   }
@@ -136,14 +176,14 @@ export class Beat {
   waited(): number {
     if (!this.#run) return 0;
     const { zero, from, lead, request } = this.#run;
-    const left = zero + (from - SLOTS_PER_BAR) * secondsPerSlot(request.tempo) - this.#heardTime();
+    const left = zero + (from - slotsPerBar(request)) * secondsPerSlot(request) - this.#heardTime();
     return left > 0 && lead > 0 ? Math.max(0, 1 - left / lead) : 0;
   }
 
   async #begin(request: BeatRequest, from: number, lead: number): Promise<void> {
     const command = ++this.#command;
     this.#silence();
-    const first = from - SLOTS_PER_BAR;
+    const first = from - slotsPerBar(request);
     this.#resume = { request, from, position: { phase: 'waiting', slot: first, from } };
     this.#set({ status: 'starting' });
 
@@ -152,9 +192,9 @@ export class Beat {
     if (!context) return this.#set({ status: 'paused', by: 'noSound' });
 
     const output = context.createGain();
-    output.connect(context.destination);
+    output.connect('line' in request ? (this.#lickOutput ??= lickOutput(context)) : context.destination);
     const begins = context.currentTime + SHORTEST_START + lead;
-    const zero = begins - first * secondsPerSlot(request.tempo);
+    const zero = begins - first * secondsPerSlot(request);
     this.#run = { request, from, zero, next: first, lead, output, sources: new Set() };
     this.#resume = null;
     this.#clockCheck = { audio: -1, wall: performance.now() };
@@ -175,6 +215,7 @@ export class Beat {
       });
       this.#context = context = created;
       this.#buffers.clear();
+      this.#lickOutput = null;
     }
     await Promise.race([context.resume().catch(() => {}), wait(1500)]);
     const before = context.currentTime;
@@ -205,12 +246,16 @@ export class Beat {
     else if (wall - this.#clockCheck.wall > 500) return this.pause('interruption');
 
     const { request, from, zero } = run;
-    const slotLength = secondsPerSlot(request.tempo);
+    const slotLength = secondsPerSlot(request);
     while (run.next < request.slots) {
-      const at = zero + run.next * slotLength;
+      const at = zero + swung(run.next, swingOf(request)) * slotLength;
       if (at > context.currentTime + BOOK_AHEAD) break;
-      if (at > context.currentTime - TOO_LATE)
-        for (const drum of hitsAt(request.drums, run.next, from)) this.#book(context, run, drum, at);
+      if (at > context.currentTime - TOO_LATE) {
+        if ('line' in request) {
+          for (const sound of soundsAt(request.line, run.next, { from, zero, slots: request.slots, tempo: request.tempo }))
+            this.#keep(run, playSound(context, run.output, request.kit, sound));
+        } else for (const drum of hitsAt(request.drums, run.next, from)) this.#book(context, run, drum, at);
+      }
       run.next++;
     }
     if (this.#heardTime() >= zero + request.slots * slotLength) {
@@ -231,12 +276,28 @@ export class Beat {
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.connect(run.output);
-    source.onended = () => run.sources.delete(source);
     source.start(at);
+    this.#keep(run, source);
+  }
+
+  /** Holds on to a booked sound, so a pause can stop it. */
+  #keep(run: Run, source: AudioBufferSourceNode): void {
+    source.onended = () => run.sources.delete(source);
     run.sources.add(source);
   }
 
+  /** Damps a tapped note, for the next one or for a go. */
+  #hush(): void {
+    const tapped = this.#tapped;
+    this.#tapped = null;
+    if (!tapped || !this.#context) return;
+    const now = this.#context.currentTime;
+    tapped.output.gain.setTargetAtTime(0, now, 0.005);
+    tapped.source.stop(now + 0.04);
+  }
+
   #silence(): void {
+    this.#hush();
     clearInterval(this.#timer);
     const run = this.#run;
     const context = this.#context;

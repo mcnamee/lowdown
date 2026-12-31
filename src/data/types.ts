@@ -135,3 +135,58 @@ export interface Curriculum {
     maxBackAndForth: number;
   };
 }
+
+export type LickId = string;
+
+export interface LickNote {
+  /** Sixteenth of the bar it starts on, from 0. */
+  slot: number;
+  /** In sixteenths. Can run past the bar line. */
+  length: number;
+  /** Counted from the 1 of the key, such as "low 6". */
+  label: string;
+  /** From the 1, like ShapeNote. */
+  string: number;
+  fret: number;
+  finger: Finger;
+  /** A slide or a hammer follows straight on from the note before, with no new pluck. A dead note has no pitch. */
+  play: 'pluck' | 'slide' | 'hammer' | 'dead';
+}
+
+/** Sixteen slots, one per sixteenth. "x" is a hit. */
+export interface LickDrums {
+  kick: string;
+  snare: string;
+  /** Very soft snare hits. */
+  ghost: string;
+  /** Hi-hat. An open one rings until the next closed one. */
+  closed: string;
+  open: string;
+}
+
+export interface LickBar {
+  /** Most bars have one, from slot 0. */
+  chords: readonly { slot: number; chord: string }[];
+  drums: LickDrums;
+  notes: readonly LickNote[];
+}
+
+export interface Lick {
+  id: LickId;
+  name: string;
+  feel: string;
+  /** Why it sounds good. */
+  why: string;
+  /** One thing to know before learning it. */
+  tip: string;
+  startTempo: number;
+  targetTempo: number;
+  /** Where the "e" and "a" land between the eighths on each side, as a percentage. 50 is straight. */
+  swing: number;
+  /** Milliseconds the bass sits behind the drums. */
+  late: number;
+  /** Where the 1 sits in each key. Not always where shape practice puts it. */
+  ones: Readonly<Record<KeyId, { string: StringName; fret: number }>>;
+  sitsOnTheSix?: true;
+  bars: readonly LickBar[];
+}

@@ -10,7 +10,7 @@ A static web app: TypeScript, React and Vite. No server. Progress stays on the p
 | `src/music/` | Works out neck positions, and builds a go for each exercise |
 | `src/progress/` | Tempo, clean keys, mastered, the key ring, today's practice, stalls, and the words on Today and after a result |
 | `src/storage/` | Saving on the phone, versions, backup and restore. `fixtures/` holds results written by the first two releases |
-| `src/audio/` | Drum sounds and the beat |
+| `src/audio/` | Drum sounds and the beat. The bass and drums for licks, with their recordings in `kit/` |
 | `src/pwa/` | Offline saving, updates, and requests to the phone |
 | `src/ui/` | Screens and styles |
 | `sw/sw.js` | The service worker. `precache.ts` fills in its file list at build time |
@@ -35,6 +35,17 @@ The code calls one shape in one key a **box**, such as `minor:Eb`. The player ne
 - **Unreadable data is never thrown away.** The old record is kept to one side if the player starts anyway, and before a restore.
 - **Updates wait.** A new version downloads whole or not at all, then takes over at the next launch, before the first screen is drawn. Nothing else reloads the app.
 - **No PWA plugin.** The service worker is about 60 lines, and the update rule matters too much to hide.
+
+## Licks: the sound
+
+- **The content is data,** in `src/data/licks.ts`. Tests compare every row with `docs/curriculum/licks.md`, and check every note in all 12 keys.
+- **The same beat plays them.** A lick go counts in sixteenths, not eighths. `position()` follows the swing, so the count and lights do too. `slots: Infinity` loops until it is stopped.
+- **`soundsAt` in `lickSounds.ts` decides what sounds and when,** with no audio in it, so timing is tested without a phone. `playSound` books one of those on the audio clock.
+- **Real recordings,** all in one MP3 of about 0.9 MB. `scripts/kit.py` makes it, and says where they came from. The tone and level the player chose are already in the file, so the phone only plays it.
+- **An MP3 gains a little silence at the start, and phones differ in how much they take off.** So the file opens with a click, and every sound is measured from there.
+- **There is one recording for each fret from the low F to the A at fret 14 on the G string.** Every second note borrows the one next door, so a repeated note never sounds copied.
+- **`kitLoader` gets the file the first time a lick needs it.** It says how much has arrived, and when it has failed. The service worker saves the file with the rest of the app, in the background after the first screen, so licks work offline.
+- **To hear them on a computer:** `node e2e/render-licks.mjs <folder>`.
 
 ## Icon and splash
 
