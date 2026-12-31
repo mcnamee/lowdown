@@ -80,6 +80,8 @@ Confirmed:
 - Needs the app explained before it moves: nothing starts without a tap
 - Has tested version two on their iPhone and says it works well
 - Says "lick". Use that word, not riff
+- Licks don't have to be original, but must not be the stereotypical cheesy ones. Found the first Front Step and Slow Stairs weak
+- Found the made-up bass sound poor on the iPhone speaker. Wants it to sound like a real bass
 
 If the player corrects something, update this file.
 
