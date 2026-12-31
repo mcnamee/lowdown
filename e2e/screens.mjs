@@ -104,6 +104,9 @@ async function shoot(name, progress, steps, options = {}) {
     const page = await context.newPage();
     if (options.clock) await page.clock.setFixedTime(options.clock);
     await page.goto(site.url);
+    // On a slow machine the first screen can take a while, and it ignores taps for its first 600ms.
+    await page.locator('.screen').waitFor();
+    await page.locator('#splash').waitFor({ state: 'detached' });
     await steps?.(page, viewport);
     await page.waitForTimeout(options.settle ?? 450);
     writeFileSync(join(folder, `${prefix}${name}.png`), await picture(page));
