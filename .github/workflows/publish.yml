@@ -43,7 +43,8 @@ jobs:
 
   # Every screen, laid out in the engine Safari uses. Nothing is published if one breaks there.
   safari:
-    runs-on: ubuntu-latest
+    # Newer versions don't have webkit2gtk-driver under this name.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
