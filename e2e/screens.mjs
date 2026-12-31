@@ -82,6 +82,20 @@ const site = await serve();
 const sizes = [['', IPHONE], ['mini-', MINI_IPHONE], ['small-', SMALL_IPHONE]];
 const only = process.argv[3];
 
+/** The screen as it stands, and where Chromium put everything, for webkit.mjs to lay out again. */
+const snapshot = (page, { width, height, clock, homeBar }) =>
+  page.evaluate(
+    (size) => {
+      const root = document.querySelector('#root');
+      const boxes = [...root.querySelectorAll('*')].map((e) => {
+        const { x, y, width, height } = e.getBoundingClientRect();
+        return [x, y, width, height].map(Math.round);
+      });
+      return { ...size, html: root.innerHTML, scrolled: document.querySelector('.screen').scrollTop, boxes };
+    },
+    { width, height, clock, homeBar },
+  );
+
 async function shoot(name, progress, steps, options = {}) {
   if (only && !name.includes(only)) return;
   const take = async ([prefix, viewport]) => {
@@ -93,6 +107,7 @@ async function shoot(name, progress, steps, options = {}) {
     await steps?.(page, viewport);
     await page.waitForTimeout(options.settle ?? 450);
     writeFileSync(join(folder, `${prefix}${name}.png`), await picture(page));
+    if (process.env.SNAPSHOTS) writeFileSync(join(folder, `${prefix}${name}.json`), JSON.stringify(await snapshot(page, viewport)));
     const over = await page.evaluate(() => {
       const s = document.querySelector('.screen');
       return [s.scrollHeight - s.clientHeight, s.scrollWidth - s.clientWidth];

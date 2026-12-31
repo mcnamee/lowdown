@@ -104,7 +104,7 @@ For a feature that spans disciplines:
 4. `bass-teacher` and `ux-designer` review the result in their areas.
 5. `product-manager` checks it against the criteria and says ship or fix.
 
-**Releases:** the player has said to merge tested updates into `main` without asking each time. Run every check and look at the built screens first. Tell the player what changed. Ask first about anything that could lose saved results.
+**Releases:** the player has said to merge tested updates into `main` without asking each time. Run every check, including the WebKit one (`docs/architecture.md`), and look at the built screens first. Tell the player what changed. Ask first about anything that could lose saved results.
 
 Small fixes go straight to the agent that owns the area. Agents start without the conversation's history, so pass them the brief and relevant file paths.
 

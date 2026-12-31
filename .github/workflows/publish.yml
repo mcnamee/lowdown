@@ -41,8 +41,32 @@ jobs:
         with:
           path: dist
 
+  # Every screen, laid out in the engine Safari uses. Nothing is published if one breaks there.
+  safari:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          BASE_PATH: /lowdown/
+      - run: npx playwright-core install --with-deps chromium
+      - run: sudo apt-get update && sudo apt-get install -y webkit2gtk-driver xvfb
+      # Three groups of screens at a time.
+      - run: seq -f '%02g-' 1 14 | xargs -P 3 -I{} npm run -s screens -- screens {}
+        env:
+          SNAPSHOTS: 1
+      - run: npm run test:webkit -- screens
+
   publish:
-    needs: check
+    needs: [check, safari]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15

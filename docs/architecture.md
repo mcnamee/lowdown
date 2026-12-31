@@ -74,10 +74,13 @@ Any change to `Progress` in `src/progress/types.ts` needs a new version. The ste
 | `npm run build` | Type checks and builds to `dist/` |
 | `npm run preview` | Serves `dist/` |
 | `npm run test:browser` | Plays the built app in Chromium at iPhone size |
+| `npm run test:webkit -- <folder>` | Lays every screen out again in WebKit, the engine Safari uses, and compares it with Chromium. Take the screens first with `SNAPSHOTS=1 npm run screens -- <folder>`. Needs Linux with `webkit2gtk-driver` and `xvfb` |
 | `npm run test:beat` | Three minutes of real goes, checking beat against screen |
 | `npm run screens -- <folder>` | Pictures of every screen |
 | `npm run icons` | Redraws the PNG icons from `icon.svg` |
 | `npm run launch-images` | Redraws the iPhone launch images from the built app |
+
+Chromium and Safari don't always agree. A picture (`svg`) with no width of its own once filled the whole row in Safari and broke Today, while every Chromium test passed. So give every picture a width in the CSS. Releases run the WebKit check too.
 
 The browser tests run a few at a time. Set `WORKERS=1` to run them one by one, or add part of a name to run only those: `npm run test:browser -- "Reduce Motion"`.
 
