@@ -22,6 +22,20 @@ Version two, step one is live and the player says it works well.
 - **A finished lick joins "Your licks" on Progress,** where it can be played again.
 - **Nothing starts without a tap,** and the first lick is explained first, like every other exercise.
 
+## Decided after the player listened, 31 December 2026
+
+The player said: "Go ahead with all of the licks, picking over finger". Where this differs from anything else in `docs/`, this wins.
+
+- **Ten licks:** Early Bird, Down in Egypt, Side Door, Kitchen Light, Slow Pour, Take Your Time, Two Storey, Sunday Shoes, Oil Stain and Hallway. Front Step and Slow Stairs are out, as the player found them weak.
+- **The bass is a real one played with a pick:** the CC0 "babyblue" recordings (`docs/spikes/README.md`). The licks use the real recorded drums from the same trial, with ghost notes and open hi-hat. The other three sections keep the drums they have.
+- **The app should sound like the trial recordings:** swing, late bass, slides, hammers and dead notes included. The count and lights follow the swing.
+- **It all works offline.** Keep the recordings small, and load them so that opening the app is not slowed down.
+- **Stop ends a lick go without a result.** Nothing is saved.
+- **A practice counts as done after the first three sections.** The lick is extra.
+- **Drums only hides the numbers but shows the rhythm.**
+- **Lists of licks may scroll** now there are ten. "All six" in the wording becomes "all ten", taken from the data.
+- **A note may ring over the bar line.** When one bar loops alone, it stops at the bar line.
+
 ## Acceptance criteria
 
 1. Today shows four sections in order, readable at 375 x 667, with one Start button.
@@ -41,3 +55,4 @@ An old Safari tab must not save over newer results. That fix has to be live befo
 ## Out of scope
 
 Recording or listening to the player, tab notation, sharing, licks written by the player.
+- Minor pentatonic as a seventh shape. Offered to the player, not answered yet.
