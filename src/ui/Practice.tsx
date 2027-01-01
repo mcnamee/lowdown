@@ -291,20 +291,20 @@ interface PausedProps {
 }
 
 function Paused({ session, controls, state, onHow }: PausedProps) {
-  const { go, visible, shown, opened } = session;
+  const { go, visible, shown, peeked } = session;
   const settled = useSettled();
   const { min, max, step } = curriculum.tempo;
   const noSound = state.status === 'paused' && state.by === 'noSound';
   const [shape, effect] = !visible
     ? ['Show the shape', "This go won't count towards mastered"]
-    : opened
+    : peeked
       ? ['Hide it again', "This go won't count towards mastered"]
       : ['Hide the shape', 'Counts from the next go'];
   return (
     <main className="screen dark paused" onClickCapture={settled}>
       <Bar go={go} shown={shown} />
       <h1 className="d">Paused.</h1>
-      {opened && <Neck box={go.box} show="all" />}
+      {peeked && <Neck box={go.box} show="all" />}
       <button className={`btn orange carry-on ${noSound ? 'long' : ''}`} onClick={controls.carryOn}>
         {noSound ? (
           "Sound didn't start. Tap to try again."

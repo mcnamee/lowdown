@@ -604,22 +604,22 @@ html:has(.saved) body {
 .parts li {
   position: relative;
 }
-/* The whole row, out to the edges of the tile, where its arrow sits. */
+/* The whole row and a little more, as its arrow sits in the padding of the tile, which is at least 14px. */
 .opens {
   position: absolute;
-  inset: 0 -18px;
+  inset: 0 -14px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  padding: 0 5px 0 0;
+  padding: 0 3px 0 0;
   border-radius: 14px;
 }
 .opens:active {
   background: var(--moss);
 }
 .opens svg {
-  width: 8px;
-  height: 13px;
+  width: 10px;
+  height: 16px;
   transform: scaleX(-1);
 }
 .opens path {
@@ -636,6 +636,10 @@ html:has(.saved) body {
 }
 .parts .on-the-six {
   pointer-events: auto;
+}
+/* Its tap area reaches into the next row. */
+.parts li:has(.on-the-six) {
+  z-index: 1;
 }
 .parts div > b {
   display: block;
@@ -1810,10 +1814,6 @@ html:has(.saved) body {
   }
   .parts {
     margin: 2px 0 6px;
-  }
-  .opens {
-    inset: 0 -14px;
-    padding-right: 3px;
   }
   .parts .glyph {
     width: 52px;
