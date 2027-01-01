@@ -82,6 +82,8 @@ Confirmed:
 - Says "lick". Use that word, not riff
 - Licks don't have to be original, but must not be the stereotypical cheesy ones. Found the first Front Step and Slow Stairs weak
 - Found the made-up bass sound poor on the iPhone speaker. Wants it to sound like a real bass
+- Chose the pick bass over fingers for the licks, and is happy with how the recordings sound
+- Doesn't want minor pentatonic added as a seventh shape. Don't offer it again
 
 If the player corrects something, update this file.
 
