@@ -2030,6 +2030,15 @@ test('each bar of a lick names its own fingers, and the neck keeps its size thro
   return context;
 });
 
+/** Choices show at once and save in the background, so a test must wait before it reads them back or reloads. */
+async function savedSays(page, test) {
+  for (let i = 0; i < 150; i++) {
+    if (test(await saved(page))) return;
+    await page.waitForTimeout(100);
+  }
+  assert.fail('The choice was never saved');
+}
+
 test('a stalled lick: stay, or swap', async (site, browser) => {
   const stuck = withLick('earlyBird', { ...AT_BASS, run: { day: ago(1), quietDays: 5, moved: false } })(settled());
   const context = await seasoned(browser, site.url, {}, stuck);
@@ -2037,15 +2046,18 @@ test('a stalled lick: stay, or swap', async (site, browser) => {
   const asks = () => page.getByText('Early Bird: no progress for a few days. Try another lick for a bit?');
   await asks().waitFor();
   await button(page, 'Try Side Door').click();
+  await button(page, 'Change lick').waitFor();
   assert.equal(await lickRow(page), 'Last, new lick / Side Door / Hear it first');
-  assert.deepEqual((await saved(page)).licks.waiting, ['earlyBird']);
+  await savedSays(page, (p) => p.licks.waiting.join() === 'earlyBird');
   await page.close();
   await writeOver(context, site, () => stuck);
   page = await openOn(context, site);
   await asks().waitFor();
   await button(page, 'Stay with this one').click();
   await button(page, 'Change lick').waitFor();
+  await savedSays(page, (p) => p.licks.each.earlyBird.run === null);
   await page.reload();
+  await ready(page);
   await button(page, 'Change lick').waitFor();
   assert.equal(await lickRow(page), 'Last, your lick / Early Bird / With the bass, 60 BPM');
   return context;
