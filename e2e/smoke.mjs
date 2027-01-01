@@ -1860,6 +1860,51 @@ test('any step opens in any order, and the row of steps says what is done', asyn
   return context;
 });
 
+const openPart = (page, name) => button(page, `Open ${name}`).click();
+
+test('any part opens from Today, in any order, and again once the day is done', async (site, browser) => {
+  const context = await seasoned(browser, site.url, { speed: 60 });
+  const page = await openOn(context, site);
+  // A tap on the words or the picture counts, not only the arrow.
+  await page.locator('.parts li').nth(2).locator('div > b').click({ force: true });
+  const song = await playGoes(page, 2, 'Nearly');
+  assert.deepEqual(song.map((go) => go.split(', ')[0]), ['Major scale', 'Minor scale']);
+  assert.ok(song.every((go) => go.endsWith('In a song')));
+  await heading(page, 'Major scale').waitFor();
+  await page.reload();
+  await ready(page);
+  assert.deepEqual((await parts(page)).map((row) => row.split(' / ')[0]), ['Next', 'Then, new shape', 'Done', 'Last, new lick']);
+
+  // The lick, before the other two. It doesn't end the practice.
+  await openPart(page, 'Early Bird');
+  await page.locator('.lick').waitFor();
+  assert.equal(await lickTitle(page), 'Hear it');
+  await settle(page);
+  await button(page, 'Today').click();
+  await button(page, 'Carry on').waitFor();
+
+  // A finished day. One part again, and Go again keeps to that part.
+  await writeOver(context, site, () => songsDone());
+  await page.reload();
+  await ready(page);
+  const before = await saved(page);
+  await openPart(page, 'Minor scale');
+  const again = await playGoes(page, 3, 'Nearly');
+  assert.ok(again.every((go) => go.startsWith('Minor scale')));
+  await page.getByText('Next, ').first().waitFor();
+  const after = await saved(page);
+  assert.deepEqual(after.practice.goes.slice(0, before.practice.goes.length), before.practice.goes);
+  assert.equal(after.practice.goes.length, before.practice.goes.length + 3);
+  assert.equal(after.practiceDays, before.practiceDays);
+  await button(page, 'Done for today').click();
+  assert.deepEqual((await parts(page)).slice(0, 3).map((row) => row.split(' / ')[0]), ['Done', 'Done', 'Done']);
+
+  // Sits on the 6 is still a button of its own.
+  await button(page, 'Sits on the 6').click();
+  await button(page, 'Back to Today').first().waitFor();
+  return context;
+});
+
 test('drums only on two days makes a lick yours, and nothing takes it away', async (site, browser) => {
   const context = await seasoned(browser, site.url, { speed: FAST }, withLick('earlyBird', AT_DRUMS)(songsDone()));
   let page = await openOn(context, site);

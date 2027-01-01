@@ -1,17 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { curriculum as c } from '../data/curriculum.ts';
 import type { BoxId, ShapeId } from '../data/types.ts';
-import { DAY, day, goIn, playDay, playNext, settled, withMastered, type Answer } from './play.testing.ts';
+import { boxOf } from '../music/neck.ts';
+import { seededRandom } from '../music/random.ts';
+import { applyResult, changeResult } from './rules.ts';
+import { DAY, day, target, goIn, playDay, playNext, settled, withMastered, type Answer } from './play.testing.ts';
 import {
   chooseKey,
   chooseShape,
   comingUp,
   endPractice,
   isDone,
+  nextAfter,
   nextGo,
+  nextOpened,
+  openPart,
   practiseThis,
   shapeToLearn,
   stalled,
+  startOpened,
   startPractice,
   stayWithShape,
   swapShape,
@@ -180,6 +187,77 @@ describe('the goes', () => {
         expect(goes.length).toBeLessThanOrEqual(8);
         expect(goes.at(-2 - Number(goes.at(-2) === goes.at(-1)))).toBe('major inASong');
         expect(goes.at(-1)).toMatch(/ inASong$/);
+      }
+    }
+  });
+});
+
+describe('a part opened from Today', () => {
+  type Part = 'main' | 'shape' | 'song';
+  /** Opens a part and plays on until `stop`, the way the app does. Gives back what was played. */
+  function open(p: Progress, part: Part, answer: () => Answer = nearly, onlyThePart = true): [Progress, string[]] {
+    const opened = openPart(c, p, todaysPractice(c, p, DAY), part);
+    const offered: string[] = [];
+    let now = startOpened(c, p, DAY);
+    for (;;) {
+      const practice = now.practice!;
+      const next = (onlyThePart ? nextOpened : nextAfter)(c, now, practice, opened);
+      if (!next) return [now, offered];
+      offered.push(`${next.shape} ${next.exercise}`);
+      const said = answer();
+      const go = { box: boxOf(next.shape, practice.key), exercise: next.exercise, tempo: target(next.exercise), shapeShown: false, result: 'clean' as const, date: DAY };
+      now = applyResult(c, now, practice, { ...go, ...(typeof said === 'string' ? { result: said } : said) });
+      expect(offered.length).toBeLessThan(20);
+    }
+  }
+  const SONG = ['major inASong', 'minor inASong'];
+  const MAIN = ['major anyStart', 'major anyOrder', 'major anyOrder'];
+  const SHAPE = ['minor anyStart', 'minor anyOrder', 'minor anyOrder'];
+
+  it('comes first, then the rest in order', () => {
+    expect(open(settled(), 'song', nearly, false)[1]).toEqual([...SONG, ...MAIN, ...SHAPE]);
+    expect(open(settled(), 'shape', nearly, false)[1]).toEqual([...SHAPE, ...MAIN, ...SONG]);
+  });
+  it('carries on where that part was left', () => {
+    const begun = playNext(settled(), DAY, nearly);
+    expect(open(begun, 'main')[1]).toEqual(MAIN.slice(1));
+  });
+  it('plays again once finished, and the day stays finished with every go kept', () => {
+    const [over] = playDay(settled(), DAY, nearly);
+    // The third go in a shape is whichever exercise is further behind by then.
+    for (const [part, goes] of [['main', MAIN], ['shape', SHAPE.slice(0, 2)], ['song', SONG]] as const) {
+      const before = startOpened(c, over, DAY);
+      expect(before.practice).toEqual(over.practice);
+      const [after, offered] = open(over, part);
+      expect(offered.slice(0, goes.length)).toEqual(goes);
+      expect(offered).toHaveLength(part === 'song' ? 2 : 3);
+      expect(after.practice!.goes.slice(0, over.practice!.goes.length)).toEqual(over.practice!.goes);
+      expect(nextGo(c, after, after.practice!)).toBeNull();
+      expect(after.practiceDays).toBe(over.practiceDays);
+    }
+  });
+  it('can be one that was skipped after Done for today', () => {
+    const stopped = endPractice(playNext(settled(), DAY, nearly));
+    expect(startOpened(c, stopped, DAY).practice!.done).toBe(false);
+    expect(open(stopped, 'song')[1]).toEqual(SONG);
+  });
+  it('earns no second clean key on the same day', () => {
+    const [over] = playDay(settled(), DAY, clean);
+    const [after] = open(over, 'main', clean);
+    expect(cleanKeys(after, 'major', 'anyStart')).toEqual(cleanKeys(over, 'major', 'anyStart'));
+  });
+  it('always ends, loses no go, and can have its answer changed, in any order', () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const random = seededRandom(seed);
+      const pick = <T>(all: readonly T[]) => all[Math.floor(random() * all.length)]!;
+      let p = seed % 3 ? settled() : withMastered(settled(), 'major', 'minor');
+      for (let i = 0; i < 8; i++) {
+        const goes = p.practice?.goes.length ?? 0;
+        const [after, offered] = open(p, pick(['main', 'shape', 'song']), () => pick(['clean', 'nearly', 'notYet'] as const));
+        expect(offered.length).toBeGreaterThan(0);
+        expect(after.practice!.goes.length).toBe(goes + offered.length);
+        expect(changeResult(c, changeResult(c, after, 'notYet'), after.last!.go.result)).toEqual(after);
+        p = after;
       }
     }
   });

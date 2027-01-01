@@ -175,5 +175,5 @@ export function App() {
         onTab={goTo}
       />
     );
-  return <Today store={store} onStart={controls.begin} onHow={onHow} onSix={setSix} onChange={setChanging} onTab={goTo} />;
+  return <Today store={store} onStart={controls.begin} onOpen={controls.openRow} onHow={onHow} onSix={setSix} onChange={setChanging} onTab={goTo} />;
 }

@@ -601,6 +601,42 @@ html:has(.saved) body {
   padding: 6px 0;
   border-top: 2px solid var(--moss);
 }
+.parts li {
+  position: relative;
+}
+/* The whole row, out to the edges of the tile, where its arrow sits. */
+.opens {
+  position: absolute;
+  inset: 0 -18px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 5px 0 0;
+  border-radius: 14px;
+}
+.opens:active {
+  background: var(--moss);
+}
+.opens svg {
+  width: 8px;
+  height: 13px;
+  transform: scaleX(-1);
+}
+.opens path {
+  stroke: var(--lilac);
+}
+.opens:disabled svg {
+  visibility: hidden;
+}
+/* Above the row's own button: what it shows doesn't get in the way, and Sits on the 6 can still be tapped. */
+.parts .glyph,
+.parts li > div {
+  position: relative;
+  pointer-events: none;
+}
+.parts .on-the-six {
+  pointer-events: auto;
+}
 .parts div > b {
   display: block;
   font-size: 24px;
@@ -1774,6 +1810,10 @@ html:has(.saved) body {
   }
   .parts {
     margin: 2px 0 6px;
+  }
+  .opens {
+    inset: 0 -14px;
+    padding-right: 3px;
   }
   .parts .glyph {
     width: 52px;

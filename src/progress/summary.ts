@@ -2,7 +2,7 @@ import type { Curriculum, KeyId, ShapeId } from '../data/types.ts';
 import { getBox, getExercise, keyWithId, shapeWithId, sitsOnTheSix } from '../music/neck.ts';
 import { lickIsNext } from './licks.ts';
 import { lickRow } from './lickWords.ts';
-import { boxFor, nextGo, otherShapes, todaysPractice, type NextGo } from './practice.ts';
+import { boxFor, nextAfter, otherShapes, todaysPractice, type NextGo, type Opened } from './practice.ts';
 import {
   cleanKeys,
   counts,
@@ -53,7 +53,7 @@ const HURTS = 'If your hand hurts, stop for the day.';
 const NUMBERS = ['No', 'One', 'Two', 'Three'];
 
 /** The words for the Result saved screens. Wording is from docs/design/v2.md, and v1.md for what it leaves alone. */
-export function summarise(c: Curriculum, before: Progress, after: Progress, go: FinishedGo): Summary {
+export function summarise(c: Curriculum, before: Progress, after: Progress, go: FinishedGo, opened: Opened | null = null): Summary {
   const practice = after.practice!;
   const { shape, key } = getBox(c, go.box);
   const shapeName = shapeWithId(c, shape).name;
@@ -70,11 +70,11 @@ export function summarise(c: Curriculum, before: Progress, after: Progress, go: 
   /** A result that would slow the tempo, when it can't go any slower. */
   const stuck = go.tempo <= c.tempo.min && (go.result === 'notYet' || (go.result === 'nearly' && nearlies > 0));
   const offerShape = stuck && !wasMastered && !isShowing(c, after, shape);
-  const next = nextGo(c, after, practice);
+  const next = nextAfter(c, after, practice, opened);
   /** Next go plays the same thing again. */
   const again = next?.shape === shape && next.exercise === go.exercise;
   const allMastered = c.shapes.every(({ id }) => isMastered(c, after, id));
-  const lickNext = lickIsNext(c, after, practice.date);
+  const lickNext = next === null && lickIsNext(c, after, practice.date);
 
   return {
     headline: newlyMastered

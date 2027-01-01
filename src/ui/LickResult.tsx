@@ -34,6 +34,7 @@ export function LickSaved({ session, controls }: LickResultProps) {
   const { headline, about, next, nextStep } = session.summary!;
   const { from, timeUp } = session;
   const home = from === 'today' ? 'Back to Today' : 'Back to Progress';
+  const finish = from === 'today' && !session.summary!.partsLeft ? 'Done for today' : home;
   const change = (
     <button className="btn2 outline" onClick={controls.changeAnswer}>
       Change result
@@ -75,13 +76,13 @@ export function LickSaved({ session, controls }: LickResultProps) {
       <div className="grow" />
       <footer className="foot">
         <button className="btn orange" onClick={nextStep && !timeUp ? controls.nextGo : controls.doneForToday}>
-          {nextStep ? (timeUp ? 'Done for today' : 'Next go') : home}
+          {nextStep ? (timeUp ? finish : 'Next go') : home}
         </button>
         <div className="pair">
           {change}
           {nextStep && !timeUp ? (
             <button className="btn2 outline" onClick={controls.doneForToday}>
-              {from === 'today' ? 'Done for today' : home}
+              {finish}
             </button>
           ) : (
             <button className="btn2 outline" onClick={nextStep ? controls.keepGoing : controls.nextGo}>

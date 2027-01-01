@@ -290,10 +290,20 @@ describe('the words', () => {
     return summariseLick(c, before, after, after.licks.last!.go, { day: turn.date ?? DAY, fromToday, timeUp });
   };
   const drums = { step: 'drums' } as const;
+  it('only say Done for today when the other parts are over too', () => {
+    const first = say(learnt(), { ...drums, tempo: 90 });
+    expect([first.next.title, first.partsLeft]).toEqual(["That's the lick done.", true]);
+    const last = say(learnt(songs()), { ...drums, tempo: 90 });
+    expect([last.next.title, last.partsLeft]).toEqual(['Done for today.', false]);
+    // Finishing the lick first leaves the rest of the practice to play.
+    const p = rules.endLick(c, cleanDay(learnt(), 'earlyBird', DAY), DAY);
+    expect(todaysPractice(c, p, DAY)).toEqual(todaysPractice(c, settled(), DAY));
+    expect(rules.lickIsNext(c, playDay(p, DAY, () => 'nearly')[0], DAY)).toBe(false);
+  });
   it.each<[string, Turn, string[], string[], LickStep | null]>([
     ['bass, Clean below target', { tempo: 60 }, ['Best 60 BPM', 'On the way to 90.'], ['70 BPM', 'Same again, a touch quicker.'], 'bass'],
     ['bass, Clean at target', { tempo: 90 }, ['Up to speed'], ['Drums only', 'Now without the bass.'], 'drums'],
-    ['drums, first clean day', { ...drums, tempo: 90 }, ['1 of 2 days', "Once more on another day, and it's yours."], ['Done for today.'], null],
+    ['drums, first clean day', { ...drums, tempo: 90 }, ['1 of 2 days', "Once more on another day, and it's yours."], ["That's the lick done."], null],
     ['drums, notes showing', { ...drums, tempo: 90, notesShown: true }, ['Now hide them.'], ['Drums only', 'Same tempo, notes hidden.'], 'drums'],
     ['Nearly', { tempo: 60, result: 'nearly' }, ['No clean go yet'], ['60 BPM', 'Same tempo. Go again.'], 'bass'],
     ['bass, Not yet', { tempo: 70, result: 'notYet' }, ["That's fine.", 'If your hand hurts, stop for the day.'], ['60 BPM', 'A touch slower.'], 'bass'],

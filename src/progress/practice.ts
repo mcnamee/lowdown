@@ -71,7 +71,7 @@ function furtherBehind(c: Curriculum, p: Progress, shape: ShapeId, exercises: Ex
   );
 }
 
-type Part = 'main' | 'shape' | 'song';
+export type Part = 'main' | 'shape' | 'song';
 export interface NextGo {
   part: Part;
   shape: ShapeId;
@@ -132,6 +132,24 @@ export function nextGo(c: Curriculum, p: Progress, practice: Practice): NextGo |
   return null;
 }
 
+/** One part, opened by tapping it on Today. Goes before `from` don't count towards it, so a finished part plays again. */
+export interface Opened {
+  part: Part;
+  from: number;
+}
+
+export function openPart(c: Curriculum, p: Progress, practice: Practice, part: Part): Opened {
+  return { part, from: nextInPart(c, p, practice, part) ? 0 : practice.goes.length };
+}
+
+/** What is left of the opened part. Null once it has been played, or if none was opened. */
+export const nextOpened = (c: Curriculum, p: Progress, practice: Practice, opened: Opened | null): NextGo | null =>
+  opened && nextInPart(c, p, { ...practice, goes: practice.goes.slice(opened.from) }, opened.part);
+
+/** The next go: the rest of the opened part, then whatever the practice has left. */
+export const nextAfter = (c: Curriculum, p: Progress, practice: Practice, opened: Opened | null): NextGo | null =>
+  nextOpened(c, p, practice, opened) ?? nextGo(c, p, practice);
+
 /** The shape and key of a go in this practice. */
 export const boxFor = (c: Curriculum, p: Progress, practice: Practice, shape: ShapeId): BoxId =>
   boxOf(shape, keyFor(c, p, practice, shape));
@@ -142,6 +160,12 @@ export function startPractice(c: Curriculum, p: Progress, date: LocalDate): Prog
   if (nextGo(c, p, today)) return { ...p, practice: { ...today, done: false } };
   const visit = isMastered(c, p, today.shape);
   return { ...p, practice: { ...today, visit, shapeFirst: false, goes: [], done: false } };
+}
+
+/** For a part opened from Today. Unlike Start, it never clears a finished practice. */
+export function startOpened(c: Curriculum, p: Progress, date: LocalDate): Progress {
+  const today = todaysPractice(c, p, date);
+  return { ...p, practice: { ...today, done: today.done && nextGo(c, p, today) === null } };
 }
 
 /** What the Start button would play. */

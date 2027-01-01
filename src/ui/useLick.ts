@@ -23,7 +23,6 @@ import {
   undoLickResult,
 } from '../progress/licks.ts';
 import { summariseLick, type LickSummary } from '../progress/lickWords.ts';
-import { endPractice } from '../progress/practice.ts';
 import { explain } from '../progress/rules.ts';
 import { localDate, type LickStep, type LocalDate, type Result } from '../progress/types.ts';
 import { beat } from './useBeat.ts';
@@ -309,7 +308,7 @@ export function useLick(store: ProgressStore) {
 
     doneForToday() {
       const s = now.current;
-      if (s?.from === 'today') change((p) => endLick(curriculum, endPractice(p), s.day));
+      if (s?.from === 'today') change((p) => endLick(curriculum, p, s.day));
       leave();
     },
   };

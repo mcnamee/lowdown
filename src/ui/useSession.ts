@@ -6,7 +6,21 @@ import { buildGo, type Go } from '../music/go.ts';
 import { getShape, sitsOnTheSix } from '../music/neck.ts';
 import { freshSeed, seededRandom } from '../music/random.ts';
 import { lickIsNext, settleLick } from '../progress/licks.ts';
-import { boxFor, endPractice, nextGo as nextGoOf, practiseThis, startPractice, type NextGo } from '../progress/practice.ts';
+import {
+  boxFor,
+  endPractice,
+  nextAfter,
+  nextGo as nextGoOf,
+  nextOpened,
+  openPart,
+  practiseThis,
+  startOpened,
+  startPractice,
+  todaysPractice,
+  type NextGo,
+  type Opened,
+  type Part,
+} from '../progress/practice.ts';
 import { applyResult, changeResult, explain, nextPattern, nextTempo, setShowing, settingFor, shapeAgain, shapeFor, undoResult, type ShapeChoice } from '../progress/rules.ts';
 import { summarise, type Summary } from '../progress/summary.ts';
 import { localDate, type LocalDate, type Practice, type Progress, type Result, type Topic } from '../progress/types.ts';
@@ -26,6 +40,8 @@ export interface Session extends ShapeChoice {
   go: Go;
   /** The practice this go belongs to. */
   practice: Practice;
+  /** The part opened by tapping it on Today, until it has been played. */
+  opened: Opened | null;
   /** What is explained before this go. Recorded when the go starts. */
   explains: Topic[];
   /** Seconds Get set holds before the count-in. */
@@ -35,7 +51,7 @@ export interface Session extends ShapeChoice {
   /** The shape has been on screen at some point in this go, so it can't count. */
   shown: boolean;
   /** The player asked for the shape from Paused, for this go only. */
-  opened: boolean;
+  peeked: boolean;
   /** The tempo changed while paused, so Carry on starts this go from the top. */
   fromTheTop: boolean;
   finishedOn: LocalDate | null;
@@ -61,7 +77,8 @@ function newGo(p: Progress, box: BoxId, exercise: ExerciseId, tempo?: number): G
 }
 
 /** Starting a practice also settles its lick, so nothing later in the day changes which one it is. */
-const startToday = (p: Progress, day: LocalDate): Progress => settleLick(curriculum, startPractice(curriculum, p, day), day);
+const startToday = (p: Progress, day: LocalDate, opened: Opened | null): Progress =>
+  settleLick(curriculum, (opened ? startOpened : startPractice)(curriculum, p, day), day);
 
 const shapeOf = (go: Go): ShapeId => getShape(curriculum, go.box).id;
 
@@ -106,13 +123,13 @@ export function useSession(store: ProgressStore, onLick: (day: LocalDate, key: K
     setSession(null);
   }, [old, stage]);
 
-  type Opening = Pick<Session, 'go' | 'practice' | 'explains' | 'wait' | 'visible' | 'justThisGo'>;
+  type Opening = Pick<Session, 'go' | 'practice' | 'opened' | 'explains' | 'wait' | 'visible' | 'justThisGo'>;
   const show = (stage: 'how' | 'six' | 'go', opening: Opening) =>
     setSession({
       ...opening,
       stage,
       shown: opening.visible,
-      opened: false,
+      peeked: false,
       fromTheTop: false,
       finishedOn: null,
       answer: null,
@@ -126,10 +143,10 @@ export function useSession(store: ProgressStore, onLick: (day: LocalDate, key: K
   };
 
   /** Plays the next go in the practice of `day`. If something about it is new, that is explained first. */
-  const playNext = (now: Progress, day: string) => {
-    const p = startPractice(curriculum, now, day);
+  const playNext = (now: Progress, day: string, opened: Opened | null = null) => {
+    const p = (opened ? startOpened : startPractice)(curriculum, now, day);
     const practice = p.practice!;
-    const next = nextGoOf(curriculum, p, practice)!;
+    const next = nextAfter(curriculum, p, practice, opened)!;
     const go = newGo(p, boxFor(curriculum, p, practice, next.shape), next.exercise);
     const isNew = (topic: Topic) => !p.explained.includes(topic);
     const how = isNew(next.exercise);
@@ -137,10 +154,19 @@ export function useSession(store: ProgressStore, onLick: (day: LocalDate, key: K
     const explains: Topic[] = [...(how ? [next.exercise] : []), ...(six ? ['sitsOnTheSix' as const] : [])];
     // Reading Sits on the 6 takes the place of the long wait.
     const wait = six || handIsThere(practice, next) ? GET_SET_SECONDS : FIRST_GET_SET_SECONDS;
-    const opening = { ...shapeFor(curriculum, p, go.box, next.exercise), go, practice, explains, wait };
+    const opening = { ...shapeFor(curriculum, p, go.box, next.exercise), go, practice, opened, explains, wait };
     if (how || six) return show(how ? 'how' : 'six', opening);
     play(opening);
-    change((p) => startToday(p, day));
+    change((p) => startToday(p, day, opened));
+  };
+
+  /** From a row on Today. Plays that part, even if it is finished, then whatever is left. */
+  const openRow = (part: Part | 'lick') => {
+    const today = localDate();
+    const { progress: p } = store;
+    const practice = todaysPractice(curriculum, p, today);
+    if (part === 'lick') onLick(today, practice.key);
+    else playNext(p, today, openPart(curriculum, p, practice, part));
   };
 
   /** From Today. The lick, once the first three parts are over. */
@@ -166,6 +192,13 @@ export function useSession(store: ProgressStore, onLick: (day: LocalDate, key: K
       setSession(null);
       return onLick(session.practice.date, session.practice.key);
     }
+    if (session?.opened && p.practice) {
+      const { practice, opened } = session;
+      if (nextOpened(curriculum, p, p.practice, opened)) return playNext(p, practice.date, opened);
+      // Go again, with nothing left, plays the same part again. Otherwise the practice carries on.
+      const over = nextGoOf(curriculum, p, p.practice) === null;
+      return playNext(p, practice.date, over ? openPart(curriculum, p, p.practice, opened.part) : null);
+    }
     // A practice that runs past midnight stays one practice.
     playNext(p, p.practice && nextGoOf(curriculum, p, p.practice) ? p.practice.date : localDate());
   };
@@ -180,7 +213,7 @@ export function useSession(store: ProgressStore, onLick: (day: LocalDate, key: K
   const answer = async (result: Result) => {
     if (!session?.finishedOn || saving.current) return;
     saving.current = true;
-    const { go, practice, shown, finishedOn, summary } = session;
+    const { go, practice, opened, shown, finishedOn, summary } = session;
     update({ answer: result, saveFailed: false });
     try {
       const after = await save((p) =>
@@ -195,7 +228,7 @@ export function useSession(store: ProgressStore, onLick: (day: LocalDate, key: K
               date: finishedOn,
             }),
       );
-      update({ stage: 'saved', summary: summarise(curriculum, undoResult(curriculum, after), after, after.last!.go) });
+      update({ stage: 'saved', summary: summarise(curriculum, undoResult(curriculum, after), after, after.last!.go, opened) });
     } catch {
       update({ saveFailed: true });
     } finally {
@@ -206,6 +239,7 @@ export function useSession(store: ProgressStore, onLick: (day: LocalDate, key: K
   return {
     session,
     begin,
+    openRow,
     practise,
     nextGo,
     leave,
@@ -217,11 +251,11 @@ export function useSession(store: ProgressStore, onLick: (day: LocalDate, key: K
     /** Ends How this works or Sits on the 6, for good, and starts the go. With both, one follows the other. */
     ready() {
       if (session?.stage !== 'how' && session?.stage !== 'six') return;
-      const { go, practice, explains, visible } = session;
+      const { go, practice, opened, explains, visible } = session;
       if (session.stage === 'how' && explains.includes('sitsOnTheSix')) return update({ stage: 'six' });
       play(session);
       change((p) => {
-        const next = explain(startToday(p, practice.date), ...explains);
+        const next = explain(startToday(p, practice.date, opened), ...explains);
         return visible ? next : setShowing(curriculum, next, shapeOf(go), false);
       });
     },
@@ -238,9 +272,9 @@ export function useSession(store: ProgressStore, onLick: (day: LocalDate, key: K
     /** On Paused. Showing it is for this go only. Hiding a shape that was already showing is saved. */
     toggleOnPaused() {
       if (!session) return;
-      if (!session.visible) return update({ visible: true, shown: true, opened: true });
-      if (!session.opened) change((p) => setShowing(curriculum, p, shapeOf(session.go), false));
-      update({ visible: false, opened: false });
+      if (!session.visible) return update({ visible: true, shown: true, peeked: true });
+      if (!session.peeked) change((p) => setShowing(curriculum, p, shapeOf(session.go), false));
+      update({ visible: false, peeked: false });
     },
 
     carryOn() {

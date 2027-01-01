@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { curriculum } from '../data/curriculum.ts';
 import { keyWithId, shapeWithId } from '../music/neck.ts';
-import { isDone, stalled, stayWithShape, swapShape, todaysPractice } from '../progress/practice.ts';
+import { isDone, stalled, stayWithShape, swapShape, todaysPractice, type Part } from '../progress/practice.ts';
 import { setShowing } from '../progress/rules.ts';
 import { lickIsNext, lickWithId, stalledLick, stayWithLick, swapLick } from '../progress/licks.ts';
 import { lickRow } from '../progress/lickWords.ts';
@@ -9,7 +9,7 @@ import { labelFor, rowsFor } from '../progress/today.ts';
 import { localDate } from '../progress/types.ts';
 import type { BoxId } from '../data/types.ts';
 import { getOfflineState, subscribeOffline } from '../pwa/offline.ts';
-import { PlaySign, Tick, Wordmark } from './art.tsx';
+import { BackSign, PlaySign, Tick, Wordmark } from './art.tsx';
 import { LickGlyph } from './BarMap.tsx';
 import { Glyph, keep, Nav, NineMarks, OnTheSix, type Tab } from './parts.tsx';
 import { NotLoaded, notLoaded, useBackup } from './useBackup.tsx';
@@ -18,13 +18,15 @@ import type { ProgressStore } from './useProgress.ts';
 interface TodayProps {
   store: ProgressStore;
   onStart(): void;
+  /** One part of the practice was tapped. */
+  onOpen(part: Part | 'lick'): void;
   onHow(): void;
   onSix(box: BoxId): void;
   onChange(what: 'key' | 'shape' | 'lick'): void;
   onTab(tab: Tab): void;
 }
 
-export function Today({ store, onStart, onHow, onSix, onChange, onTab }: TodayProps) {
+export function Today({ store, onStart, onOpen, onHow, onSix, onChange, onTab }: TodayProps) {
   const { progress: p, status, change } = store;
   const { updateReady } = useSyncExternalStore(subscribeOffline, getOfflineState);
   const backup = useBackup(store);
@@ -40,6 +42,14 @@ export function Today({ store, onStart, onHow, onSix, onChange, onTab }: TodayPr
     : labelFor(curriculum, p, practice, date);
   const done = isDone(curriculum, p, practice);
   const start = lickIsNext(curriculum, p, date) ? 'Carry on' : done ? 'Go again' : practice.goes.length > 0 ? 'Carry on' : 'Start';
+
+  const cantPlay = status === 'loading' || status === 'newer';
+  /** Covers the whole row. The label and line are read out with it. */
+  const opens = (part: Part | 'lick', name: string) => (
+    <button className="opens" aria-label={`Open ${name}`} aria-describedby={`row-${part}`} onClick={() => onOpen(part)} disabled={cantPlay}>
+      <BackSign />
+    </button>
+  );
 
   return (
     <main className="screen light">
@@ -58,8 +68,9 @@ export function Today({ store, onStart, onHow, onSix, onChange, onTab }: TodayPr
         <ol className="parts">
           {rowsFor(curriculum, p, practice).map(({ part, when, name, line, box, shape, onTheSix, marked }) => (
             <li key={part}>
+              {opens(part, name)}
               <Glyph shape={shape} />
-              <div>
+              <div id={`row-${part}`}>
                 <p>
                   <small>{when}</small>
                   {shape && marked && <NineMarks p={p} shape={shape} inLine />}
@@ -73,8 +84,9 @@ export function Today({ store, onStart, onHow, onSix, onChange, onTab }: TodayPr
             </li>
           ))}
           <li>
+            {opens('lick', lick.name)}
             <LickGlyph lick={lickWithId(lick.lick)} />
-            <div>
+            <div id="row-lick">
               <p>
                 <small>{lick.when}</small>
                 {lick.tick && <Tick />}
@@ -86,7 +98,7 @@ export function Today({ store, onStart, onHow, onSix, onChange, onTab }: TodayPr
             </div>
           </li>
         </ol>
-        <button className="btn orange start" onClick={onStart} disabled={status === 'loading' || status === 'newer'}>
+        <button className="btn orange start" onClick={onStart} disabled={cantPlay}>
           <PlaySign />
           {start}
         </button>

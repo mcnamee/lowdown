@@ -1,6 +1,6 @@
 import { licks, lickRules } from '../data/licks.ts';
 import type { Curriculum, LickId } from '../data/types.ts';
-import { isDone, nextGo } from './practice.ts';
+import { isDone, nextGo, todaysPractice } from './practice.ts';
 import { countsForDay, isStarted, isYours, lickToLearn, lickWithId, stepFor, tempoFor, todaysLick, yourLicks } from './licks.ts';
 import { addDays, type FinishedLickGo, type LickProgress, type LocalDate, type Practice, type Progress } from './types.ts';
 
@@ -103,6 +103,8 @@ export interface LickSummary {
     offerBar: boolean;
   };
   next: { label: string; title: string; lines: string[] };
+  /** Opened from Today before the rest of the practice, which is still to play. */
+  partsLeft: boolean;
   /** What Next go opens, or null when the section is over. */
   nextStep: 'bass' | 'drums' | null;
 }
@@ -128,6 +130,8 @@ export function summariseLick(c: Curriculum, before: Progress, after: Progress, 
   const days = saved.cleanDays.length;
   const visit = fromToday && todaysLick(c, after, day).visit;
   const nextStep = whatNext();
+  const practice = todaysPractice(c, after, day);
+  const partsLeft = fromToday && !isDone(c, after, practice);
   const nextTempo = nextStep && tempoFor(after, go.lick, nextStep, visit);
 
   return {
@@ -139,6 +143,7 @@ export function summariseLick(c: Curriculum, before: Progress, after: Progress, 
     won,
     about: { label: `${lick.name}, ${stepName[go.step].toLowerCase()}`, lines: [], tick: false, days: null, earned: false, offerBar: go.result === 'notYet', ...about() },
     next: { label: 'Next', lines: [], ...nextTile() },
+    partsLeft,
     nextStep: won ? null : nextStep,
   };
 
@@ -174,7 +179,7 @@ export function summariseLick(c: Curriculum, before: Progress, after: Progress, 
       const { id, name, feel } = lickWithId(tomorrow.lick);
       return { label: tomorrow.visit ? 'Next practice, back to' : isStarted(after, id) ? 'Next practice, your lick' : 'Next practice, new lick', title: name, lines: [`${feel}.`] };
     }
-    if (nextStep === null) return { label: '', title: fromToday ? 'Done for today.' : 'Play it any time.' };
+    if (nextStep === null) return { label: '', title: partsLeft ? "That's the lick done." : fromToday ? 'Done for today.' : 'Play it any time.' };
     const words = `${stepName[nextStep]}, ${nextTempo} BPM`;
     if (timeUp) return { label: '', title: "That's three minutes.", lines: [`Next time: ${words[0]!.toLowerCase()}${words.slice(1)}.`] };
     if (nextStep !== go.step)

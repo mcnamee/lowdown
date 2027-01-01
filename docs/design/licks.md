@@ -141,6 +141,7 @@ The same drawing, with these changes:
 
 - **The first three done and the lick skipped:** the label is "Practice done. Today's key", as this is a full practice and the lick is an extra. It becomes "Done for today. Today's key" once the lick is done too.
 - **Stopped early:** the label is "Done for today. Today's key". A row with nothing played says "Not today", not "Done". This goes for all four rows.
+- **Opened before the other parts:** the lick's row opens it at any time. Finishing it says "That's the lick done.", and its buttons say [Back to Today], not [Done for today], as the rest is still to play.
 - **Last lick finished:** the label stays as it is. Progress says "All ten licks are yours."
 - **Stalled lick:** the purple message tile, below the shape's one in order. "Early Bird: no progress for a few days. Try another lick for a bit?" [Try Side Door] [Stay with this one]
 - **With a message at 375 x 667,** the label and key share a line, and Start is 56 high. If the label is longer than "Today's key", leave out "About 13 minutes".
