@@ -90,7 +90,7 @@ const shapes: Shape[] = [
   {
     id: BLUES,
     name: 'Blues scale',
-    line: "Adds the flat 3, between the 2 and the 3. Pass through it, don't rest on it.",
+    line: "Six notes, so no 4 or 7. The flat 3 is the bluesy one - pass through it, don't rest on it.",
     sitsOn: 'low 6',
     notes: [
       note('low 6', 0, -3, 'index'),
