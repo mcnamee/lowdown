@@ -2,6 +2,11 @@ import type {
   CleanKey,
   ExerciseProgress,
   FinishedGo,
+  FinishedLickGo,
+  LickDay,
+  LickProgress,
+  LicksProgress,
+  LickStep,
   PlayedGo,
   Practice,
   Progress,
@@ -9,7 +14,7 @@ import type {
   ShapeProgress,
   Topic,
 } from '../progress/types.ts';
-import { bool, boxId, date, exerciseId, list, object, orNull, record, result, tempo, text, UnreadableError, whole } from './readers.ts';
+import { bool, boxId, date, exerciseId, list, object, oneOf, orNull, record, result, tempo, text, UnreadableError, whole } from './readers.ts';
 import { fromVersionTwo } from './versionTwo.ts';
 
 export { UnreadableError } from './readers.ts';
@@ -20,7 +25,7 @@ export { UnreadableError } from './readers.ts';
  * 2. Add migrations[old version], which turns that version's data into the next one's.
  * 3. Keep the old fixtures in storage.test.ts and add a new one. Never edit an old migration.
  */
-export const CURRENT_VERSION = 3;
+export const CURRENT_VERSION = 4;
 
 type Migration = (progress: unknown) => unknown;
 const migrations: Record<number, Migration> = {
@@ -28,6 +33,11 @@ const migrations: Record<number, Migration> = {
   1: (progress) => ({ ...(progress as object), explained: [] }),
   // Results are kept for each shape, not for each shape in each key.
   2: fromVersionTwo,
+  // Licks arrived. Everything else stays exactly as it was.
+  3: (progress) => ({
+    ...(progress as object),
+    licks: { each: {}, chosen: null, waiting: [], goCount: 0, today: null, last: null },
+  }),
 };
 
 export interface Saved {
@@ -77,7 +87,7 @@ export const toSaved = (progress: Progress): Saved => ({ version: CURRENT_VERSIO
 // Readers. Each copies only the fields it knows and checks them on the way.
 
 function topic(value: unknown): Topic {
-  return value === 'sitsOnTheSix' || value === 'newNames' ? value : exerciseId(value);
+  return value === 'sitsOnTheSix' || value === 'newNames' || value === 'yourLick' ? value : exerciseId(value);
 }
 
 function cleanKey(value: unknown): CleanKey {
@@ -155,6 +165,81 @@ function finishedGo(value: unknown): FinishedGo {
   };
 }
 
+const RATED = ['bass', 'drums'] as const;
+const lickId = (value: unknown) => text(value, 'lick');
+
+const lickStep = (value: unknown): LickStep =>
+  typeof value === 'number' ? whole(value, 'bar') : oneOf(['hear', ...RATED] as const, value, 'step');
+
+function lickProgress(value: unknown): LickProgress {
+  const l = object(value, 'lick progress');
+  return {
+    step: lickStep(l.step),
+    bars: list(l.bars, 'bars').map((bar) => whole(bar, 'bar')),
+    bassDone: bool(l.bassDone, 'bass done'),
+    loopTempo: tempo(l.loopTempo),
+    nextTempo: tempo(l.nextTempo),
+    nearlies: whole(l.nearlies, 'nearlies', 0, 1),
+    bestBass: orNull(l.bestBass, tempo),
+    bestDrums: orNull(l.bestDrums, tempo),
+    cleanDays: list(l.cleanDays, 'clean days').map(date),
+    key: text(l.key, 'key'),
+    lastGo: whole(l.lastGo, 'last go', 1),
+    run: orNull(l.run, (value) => {
+      const r = object(value, 'run');
+      return { day: date(r.day), quietDays: whole(r.quietDays, 'quiet days'), moved: bool(r.moved, 'moved') };
+    }),
+  };
+}
+
+function lickDay(value: unknown): LickDay {
+  const d = object(value, 'lick day');
+  return {
+    date: date(d.date),
+    lick: lickId(d.lick),
+    visit: bool(d.visit, 'visit'),
+    played: bool(d.played, 'played'),
+    goes: list(d.goes, 'goes').map((step) => oneOf(RATED, step, 'step')),
+    done: bool(d.done, 'done'),
+  };
+}
+
+function finishedLickGo(value: unknown): FinishedLickGo {
+  const go = object(value, 'last lick go');
+  return {
+    lick: lickId(go.lick),
+    key: text(go.key, 'key'),
+    step: oneOf(RATED, go.step, 'step'),
+    tempo: tempo(go.tempo),
+    notesShown: bool(go.notesShown, 'notes shown'),
+    result: result(go.result),
+    date: date(go.date),
+  };
+}
+
+function licksProgress(value: unknown): LicksProgress {
+  const l = object(value, 'licks');
+  return {
+    each: record(l.each, 'each lick', lickProgress),
+    chosen: orNull(l.chosen, lickId),
+    waiting: list(l.waiting, 'waiting licks').map(lickId),
+    goCount: whole(l.goCount, 'lick go count'),
+    today: orNull(l.today, lickDay),
+    last: orNull(l.last, (value) => {
+      const last = object(value, 'last lick');
+      const before = object(last.before, 'before');
+      return {
+        go: finishedLickGo(last.go),
+        before: {
+          goCount: whole(before.goCount, 'lick go count'),
+          today: orNull(before.today, lickDay),
+          lick: orNull(before.lick, lickProgress),
+        },
+      };
+    }),
+  };
+}
+
 const keyList = (value: unknown) => [...new Set(list(value, 'filled keys').map((key) => text(key, 'key')))];
 
 function readProgress(value: unknown): Progress {
@@ -186,5 +271,6 @@ function readProgress(value: unknown): Progress {
         },
       };
     }),
+    licks: licksProgress(p.licks),
   };
 }

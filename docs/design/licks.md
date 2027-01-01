@@ -135,10 +135,12 @@ The same drawing, with these changes:
 | Bass step | "Last, your lick" | "With the bass, 80 BPM" |
 | Drums step | "Last, your lick" | "Drums only, 80 BPM". After the first clean day: "Drums only, 1 of 2 days" |
 | Fresh visit | "Last, back to" | "Keep it fresh." with a tick |
-| First three done | "Next, your lick" | As above. The button is [Carry on] |
+| First three done | "Extra, your lick", or "Extra, back to" on a fresh visit | As above. The button is [Carry on] |
 | Lick played today | "Done" | Where it is up to |
+| Practice stopped early | "Not today" | As above. The button is [Go again] |
 
-- **The first three done and the lick skipped:** the label is "Done for today. Today's key", as this is a full practice. The lick's row still says "Next, your lick" and the button is [Carry on].
+- **The first three done and the lick skipped:** the label is "Practice done. Today's key", as this is a full practice and the lick is an extra. It becomes "Done for today. Today's key" once the lick is done too.
+- **Stopped early:** the label is "Done for today. Today's key". A row with nothing played says "Not today", not "Done". This goes for all four rows.
 - **Last lick finished:** the label stays as it is. Progress says "All ten licks are yours."
 - **Stalled lick:** the purple message tile, below the shape's one in order. "Early Bird: no progress for a few days. Try another lick for a bit?" [Try Side Door] [Stay with this one]
 - **With a message at 375 x 667,** the label and key share a line, and Start is 56 high. If the label is longer than "Today's key", leave out "About 13 minutes".
@@ -154,6 +156,8 @@ Built like the other How this works screens. Shown once, before the first lick.
 > 2. Learn one bar at a time, slowly.
 > 3. Play it all with the bass.
 > 4. Play it with drums only.
+>
+> Pick or fingers, your choice.
 >
 > **Reading a bar** (a small sample of the map)
 > Play each circle on the count above it. A tail means hold it. Leave the dim counts empty. White is now, purple is next.
@@ -188,8 +192,9 @@ Built like the other How this works screens. Shown once, before the first lick.
 - **Start line:** "Start: low 6 at A string, fret 2, index finger."
 - **Picked note:** "**note low 6** A string, fret 2, index finger." Never break a line inside "A string" or "fret 2". The first note is picked to begin with. A hammer, slide or dead note adds what to do: "Hammer. Tap the finger down. Don't play it again."
 - **Hand shifts:** the hint goes first in the line under the title: "Move up two frets in the gap. Tap a note to hear it."
+- **When going round again moves the hand,** the line says so before the loop starts: "Move up two frets in the gap. Move back two frets to go round again." Only Hallway bar 4 does this. "Tap a note to hear it." follows, but not at 375 x 667.
 - **The steps are buttons.** Tap any of them, in any order. Nothing is locked. This is also how the bass goes on and off: Bass is on, Drums is off. VoiceOver says "With the bass" and "Drums only".
-- **Four-bar licks:** Hear, Bass and Drums show bars 1 and 2, and the label says "Bar 1 of 4". The row of steps has seven, and fits at 375.
+- **Four-bar licks:** Hear, Bass and Drums show bars 1 and 2, and the label says "Bar 1 of 4". The row of steps has seven, and fits at 375. The line says there are four: "Just listen. All four bars, twice through.", "Play along. All four bars, twice through." and "All four bars. The numbers are hidden."
 - **Bass or Drums picked early** works at the current tempo. No warning.
 - **Key changed since last time:** the Drums screen shows the neck with all its notes in place of the second bar, before play only. The go still counts.
 - **Back** goes to Today, or to One lick if the player came from there. The place is kept.
@@ -217,7 +222,7 @@ The bass and drum recordings load when a lick is first opened. **Only the main b
 
 The top two lines are the ones the other sections use. The pill says what the app is doing: "Just listen", "Bar 1 of 2", "Bass on", "Drums only".
 
-**Wait and count-in.** Four seconds for the hands to get back to the bass, then one bar of 1 2 3 4. The count strip sits above the map, and the first note is already purple. While waiting, the strip has the lilac wait line under it.
+**Wait and count-in.** Four seconds for the hands to get back to the bass, then one bar of 1 2 3 4. With one bar up, the count strip sits above the map. With two bars up, it takes the second bar's place at every size, so the neck stays full size and nothing moves when the playing starts. The first note is already purple. While waiting, the strip has the lilac wait line under it.
 
 **Learn a bar**
 

@@ -8,8 +8,8 @@ A static web app: TypeScript, React and Vite. No server. Progress stays on the p
 |---|---|
 | `src/data/` | The curriculum as data: shapes, keys, where each one sits, key order, tempos, song patterns, and the numbers in each rule |
 | `src/music/` | Works out neck positions, and builds a go for each exercise |
-| `src/progress/` | Tempo, clean keys, mastered, the key ring, today's practice, stalls, and the words on Today and after a result |
-| `src/storage/` | Saving on the phone, versions, backup and restore. `fixtures/` holds results written by the first two releases |
+| `src/progress/` | Tempo, clean keys, mastered, the key ring, today's practice, stalls, and the words on Today and after a result. The rules for licks are in `licks.ts`, and their words in `lickWords.ts` |
+| `src/storage/` | Saving on the phone, versions, backup and restore. `fixtures/` holds results written by the first three releases |
 | `src/audio/` | Drum sounds and the beat. The bass and drums for licks, with their recordings in `kit/` |
 | `src/pwa/` | Offline saving, updates, and requests to the phone |
 | `src/ui/` | Screens and styles |
@@ -47,6 +47,16 @@ The code calls one shape in one key a **box**, such as `minor:Eb`. The player ne
 - **`kitLoader` gets the file the first time a lick needs it.** It says how much has arrived, and when it has failed. The service worker saves the file with the rest of the app, in the background after the first screen, so licks work offline.
 - **To hear them on a computer:** `node e2e/render-licks.mjs <folder>`.
 
+## Licks: the screens
+
+- **`useLick.ts` runs the section,** as `useSession.ts` runs the first three. In a song hands over to it with Next go. Today opens it with Carry on once the first three are over.
+- **`src/progress/licks.ts` only ever changes `licks`** in the saved record. A test plays hundreds of made-up days on licks and checks that nothing else moves.
+- **Nothing plays without a tap.** Every step opens a still screen. A call, an app switch or Stop goes back to it, and a go that was cut off saves nothing.
+- **A practice counts without the lick.** `practiceDays` goes up in the first three sections only.
+- **The three minutes count sound only,** and are kept in memory. Closing the app starts them again.
+- **`BarMap.tsx` draws the counts, and `LickNeck.tsx` the neck.** Both read the beat, so they can't drift from the sound.
+- **The recordings start loading when In a song is saved,** while nothing is playing.
+
 ## Icon and splash
 
 - **Icon:** `public/icons/icon.svg` is the drawing. iPhone uses the 180px PNG.
@@ -64,6 +74,7 @@ Any change to `Progress` in `src/progress/types.ts` needs a new version. The ste
 | 1 | First release |
 | 2 | Adds `explained`: the exercises whose How this works has ended in I'm ready. Older data starts with none, so it shows once for everyone |
 | 3 | Progress belongs to a shape, not to a shape in one key. Clean keys replace clean days. Adds the key ring, the player's choice of shape, and stalls |
+| 4 | Adds `licks`, with everything about licks inside it. Nothing from version 3 is changed |
 
 - An old record is converted once, when the app first opens. The new record and an untouched copy of the old one, named `version-<n>-<date>`, are written in one step. If that fails, nothing is written, the app works from the converted results, and it tries again at the next save or open.
 - If an old record can't be converted, it isn't touched. The app says the results didn't load.
@@ -93,7 +104,9 @@ Any change to `Progress` in `src/progress/types.ts` needs a new version. The ste
 
 Chromium and Safari don't always agree. A picture (`svg`) with no width of its own once filled the whole row in Safari and broke Today, while every Chromium test passed. So give every picture a width in the CSS. Releases run the WebKit check too.
 
-The browser tests run a few at a time. Set `WORKERS=1` to run them one by one, or add part of a name to run only those: `npm run test:browser -- "Reduce Motion"`.
+The browser tests run a few at a time. Set `WORKERS=1` to run them one by one, or add part of a name to run only those: `npm run test:browser -- "Reduce Motion"`. Put `|` between a few of them. `npm run screens` takes the same after its folder.
+
+They run at midday, wherever the computer is. `e2e/harness.mjs` sets `TZ` for this, as a run that crossed midnight turned today's practice into yesterday's. Set `SLOW=6` to run the pages six times slower, which finds a test that only passes on a fast machine.
 
 The browser commands use the Chromium at `CHROMIUM_PATH`, then `/opt/pw-browsers/chromium`, then the one from `npx playwright-core install chromium`.
 

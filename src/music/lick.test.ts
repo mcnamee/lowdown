@@ -4,7 +4,7 @@ import { curriculum as c } from '../data/curriculum.ts';
 import { licks } from '../data/licks.ts';
 import type { Lick } from '../data/types.ts';
 import { between, licksDoc, tableAfter } from './docs.testing.ts';
-import { LICK_SLOTS_PER_BAR, lickLine, lickPositions } from './lick.ts';
+import { fingerOver, LICK_SLOTS_PER_BAR, lickLine, lickPositions, type LickPosition } from './lick.ts';
 
 const COUNTS = ['1', '2', '3', '4'].flatMap((n) => [n, `e of ${n}`, `& of ${n}`, `a of ${n}`]);
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
@@ -124,5 +124,38 @@ describe('what the band is given', () => {
   });
   it('has the right notes: low 6 in the key of D is B, 35', () => {
     expect(lickLine(c, early, 'D', { bar: null, bass: true }).plucks[0]![0]!.midi).toBe(35);
+  });
+});
+
+describe('the finger named over a fret', () => {
+  const lickCalled = (id: string) => licks.find((lick) => lick.id === id)!;
+  it('a slide keeps its finger over both frets, in every key', () => {
+    const kitchen = lickCalled('kitchenLight');
+    for (const { id } of c.keys) {
+      const positions = lickPositions(c, kitchen, id).filter((note) => note.bar === 0);
+      const at = positions.findIndex(({ play }) => play === 'slide');
+      const [from, slide] = [positions[at - 1]!, positions[at]!];
+      const one = positions.find(({ label }) => label === '1')!;
+      const over = (now: LickPosition) => [from.fret, slide.fret].map((fret) => fingerOver(fret, { positions, bar: 0, now, next: positions[positions.indexOf(now) + 1]! }));
+      expect(one.fret).toBe(from.fret);
+      expect(over(slide)).toEqual(['ring', 'ring']);
+      expect(over(one)[0]).toBe('middle');
+    }
+  });
+  it('comes from the bar being looked at, for every bar of every lick', () => {
+    for (const lick of licks) {
+      const positions = lickPositions(c, lick, 'D');
+      lick.bars.forEach((_, bar) => {
+        const inBar = positions.filter((note) => note.bar === bar);
+        for (const { fret } of inBar) {
+          const own = inBar.find((note) => note.fret === fret)!.finger;
+          expect([lick.name, bar, fret, fingerOver(fret, { positions, bar, now: null, next: null })]).toEqual([lick.name, bar, fret, own]);
+        }
+      });
+    }
+    // Hallway's hand moves, so the same fret changes finger.
+    const positions = lickPositions(c, lickCalled('hallway'), 'D');
+    const over = (bar: number) => [4, 5].map((fret) => fingerOver(fret, { positions, bar, now: null, next: null }));
+    expect([over(0), over(1), over(2)]).toEqual([['index', 'middle'], ['ring', 'pinky'], ['ring', 'pinky']]);
   });
 });

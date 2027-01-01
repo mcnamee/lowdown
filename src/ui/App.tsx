@@ -1,21 +1,27 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { curriculum } from '../data/curriculum.ts';
-import type { BoxId, KeyId, ShapeId } from '../data/types.ts';
+import type { BoxId, KeyId, LickId, ShapeId } from '../data/types.ts';
+import { kitLoader } from '../audio/kit.ts';
 import { getShape } from '../music/neck.ts';
+import { chooseLick } from '../progress/licks.ts';
 import { chooseKey, chooseShape } from '../progress/practice.ts';
 import { explain, isShowing, setShowing } from '../progress/rules.ts';
 import { localDate } from '../progress/types.ts';
 import { checkForUpdate } from '../pwa/offline.ts';
 import { askToKeepStorage, isInstalled, keepScreenOn } from '../pwa/phone.ts';
 import { ChangeKey, ChangeShape } from './Change.tsx';
-import { FirstTime, ReadAgain } from './HowThisWorks.tsx';
+import { FirstTime, ReadAgain, YourLick } from './HowThisWorks.tsx';
 import { Install } from './Install.tsx';
+import { LickPlaying, LickStill } from './Lick.tsx';
+import { LickResult, LickSaved, LickWon } from './LickResult.tsx';
+import { ChangeLick, OneLick } from './Licks.tsx';
 import { SitsOnTheSix, WhatsChanged } from './NewShape.tsx';
 import { OneShape } from './OneShape.tsx';
 import type { Tab } from './parts.tsx';
 import { Practice } from './Practice.tsx';
 import { Result, Saved } from './Result.tsx';
 import { Today } from './Today.tsx';
+import { useLick } from './useLick.ts';
 import { useProgress } from './useProgress.ts';
 import { useSession } from './useSession.ts';
 import { Won } from './Won.tsx';
@@ -23,20 +29,26 @@ import { YourProgress } from './YourProgress.tsx';
 
 export function App() {
   const store = useProgress();
-  const controls = useSession(store);
+  const lick = useLick(store);
+  const controls = useSession(store, lick.openToday);
   const { session } = controls;
   const { progress: p, status, change } = store;
   const [installing, setInstalling] = useState(() => !isInstalled());
   const [tab, setTab] = useState<Tab>('today');
   /** The shape open over Progress. Its key is null until the player steps along the neck. */
   const [open, setOpen] = useState<{ shape: ShapeId; key: KeyId | null } | null>(null);
-  const [changing, setChanging] = useState<'key' | 'shape' | null>(null);
+  const [changing, setChanging] = useState<'key' | 'shape' | 'lick' | null>(null);
+  /** The lick open over Progress. Its key is null until the player steps along the neck. */
+  const [openLick, setOpenLick] = useState<{ lick: LickId; key: KeyId | null } | null>(null);
+  /** All the licks, from Progress. */
+  const [allLicks, setAllLicks] = useState(false);
   /** Sits on the 6, opened from a button. */
   const [six, setSix] = useState<BoxId | null>(null);
   /** How this works, opened from a button on Today or Paused. */
   const [reading, setReading] = useState(false);
   const [, redraw] = useState(0);
-  const practising = session !== null;
+  const practising = session !== null || lick.session !== null;
+  const songSaved = session?.stage === 'saved' && session.go.exercise === 'inASong';
   const loading = status === 'loading';
   /** This page is from before an update, and can't save. */
   const old = status === 'newer';
@@ -50,6 +62,10 @@ export function App() {
     return () => clearTimeout(stuck);
   }, [loading]);
 
+  // Nothing is playing, and the lick is next or not far off. Its recordings are ready by the time it opens.
+  useEffect(() => {
+    if (songSaved) void kitLoader.load();
+  }, [songSaved]);
   useEffect(askToKeepStorage, []);
   useEffect(() => (practising ? keepScreenOn() : undefined), [practising]);
   useEffect(() => {
@@ -83,6 +99,15 @@ export function App() {
       />
     );
   }
+  if (lick.session) {
+    const { stage, summary } = lick.session;
+    const screen = { session: lick.session, controls: lick };
+    if (stage === 'how') return <YourLick onBack={lick.leave} done="Show me the lick" onDone={lick.explained} />;
+    if (stage === 'still') return <LickStill {...screen} progress={p} />;
+    if (stage === 'playing') return <LickPlaying {...screen} />;
+    if (stage === 'result') return <LickResult {...screen} old={old} />;
+    return summary!.won ? <LickWon {...screen} progress={p} /> : <LickSaved {...screen} />;
+  }
   if (installing) return <Install onSkip={() => setInstalling(false)} />;
   if (status === 'ready' && p.hadOldNames && !p.explained.includes('newNames'))
     return <WhatsChanged restored={store.restored} onDone={() => change((p) => explain(p, 'newNames'))} />;
@@ -93,10 +118,11 @@ export function App() {
   }
   if (changing && !old) {
     const back = () => setChanging(null);
-    const pick = (choose: typeof chooseKey) => (id: string) => {
+    const pick = (choose: typeof chooseKey | typeof chooseLick) => (id: string) => {
       change((p) => choose(curriculum, p, localDate(), id));
       back();
     };
+    if (changing === 'lick') return <ChangeLick progress={p} from="today" onPick={pick(chooseLick)} onBack={back} />;
     return changing === 'key' ? (
       <ChangeKey progress={p} onPick={pick(chooseKey)} onBack={back} />
     ) : (
@@ -105,6 +131,8 @@ export function App() {
   }
   const goTo = (next: Tab) => {
     setOpen(null);
+    setOpenLick(null);
+    setAllLicks(false);
     setTab(next);
   };
   if (open && !old)
@@ -122,7 +150,30 @@ export function App() {
         }}
       />
     );
+  if (openLick && !old)
+    return (
+      <OneLick
+        key={openLick.lick}
+        progress={p}
+        lick={openLick.lick}
+        chosenKey={openLick.key}
+        onKey={(key) => setOpenLick({ ...openLick, key })}
+        onBack={() => setOpenLick(null)}
+        onOpen={(key, step) => lick.openOne(openLick.lick, key, step)}
+      />
+    );
+  const showLick = (lick: LickId) => setOpenLick({ lick, key: null });
+  if (allLicks && !old)
+    return <ChangeLick progress={p} from="progress" onPick={showLick} onBack={() => setAllLicks(false)} />;
   if (tab === 'progress')
-    return <YourProgress store={store} onOpen={(shape) => setOpen({ shape, key: null })} onTab={goTo} />;
+    return (
+      <YourProgress
+        store={store}
+        onOpen={(shape) => setOpen({ shape, key: null })}
+        onLick={showLick}
+        onAllLicks={() => setAllLicks(true)}
+        onTab={goTo}
+      />
+    );
   return <Today store={store} onStart={controls.begin} onHow={onHow} onSix={setSix} onChange={setChanging} onTab={goTo} />;
 }

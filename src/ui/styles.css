@@ -3,6 +3,8 @@
   --green: #053e35;
   --deep: #04362d;
   --moss: #0f5146;
+  /* The second beat of each row in a lick. */
+  --moss-2: #0b463c;
   --cream: #f5eae4;
   --sand: #ecdccd;
   --purple: #854db5;
@@ -563,7 +565,7 @@ html:has(.saved) body {
   flex: 1 0 auto !important;
   display: flex;
   flex-direction: column;
-  padding: 20px 20px 18px;
+  padding: 12px 20px 14px;
 }
 .today header {
   display: grid;
@@ -577,7 +579,7 @@ html:has(.saved) body {
   text-wrap: balance;
 }
 .today h1 {
-  font-size: 52px;
+  font-size: 44px;
   white-space: nowrap;
 }
 .today h1 + p {
@@ -589,19 +591,19 @@ html:has(.saved) body {
   display: flex;
   flex-direction: column;
   justify-content: space-evenly;
-  margin: 8px 0 12px;
+  margin: 4px 0 8px;
 }
 .parts li {
   display: grid;
   grid-template-columns: 66px 1fr;
   gap: 14px;
   align-items: center;
-  padding: 10px 0;
+  padding: 6px 0;
   border-top: 2px solid var(--moss);
 }
 .parts div > b {
   display: block;
-  font-size: 26px;
+  font-size: 24px;
   line-height: 1.08;
   white-space: nowrap;
 }
@@ -627,18 +629,18 @@ html:has(.saved) body {
   margin: -3px 0;
 }
 .start {
-  min-height: 108px;
+  min-height: 88px;
   font-size: 42px;
 }
 /* With a message under it, Today gives up some height. */
 .told .start {
-  min-height: 84px;
+  min-height: 72px;
 }
 .told .parts {
   margin: 0 0 6px;
 }
 .told .parts li {
-  padding: 5px 0;
+  padding: 2px 0;
 }
 .told-tile {
   padding: 12px 14px 14px;
@@ -657,6 +659,20 @@ html:has(.saved) body {
   text-wrap: balance;
   background: var(--cream);
   color: var(--green);
+}
+.change {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr 1fr;
+  gap: 8px;
+  align-items: center;
+  color: var(--green);
+}
+.change b {
+  padding: 0 4px;
+  font-weight: 700;
+}
+.change .btn2 {
+  color: var(--cream);
 }
 .small {
   font-size: 16px;
@@ -1500,9 +1516,6 @@ html:has(.saved) body {
 
 /* 390 x 844 and 393 x 852 phones. */
 @container (max-height: 830px) {
-  .today {
-    padding: 14px 20px;
-  }
   .ask {
     padding: 12px 14px;
     gap: 8px;
@@ -1568,12 +1581,14 @@ html:has(.saved) body {
   .notice {
     font-size: 16px;
   }
-  .start,
+  .start {
+    min-height: 76px;
+  }
   .saved .foot .btn {
     min-height: 84px;
   }
   .today {
-    padding: 11px 16px 13px;
+    padding: 10px 16px 12px;
   }
   .saved h2,
   .saved h2.long {
@@ -1659,10 +1674,7 @@ html:has(.saved) body {
     font-size: 17px;
   }
   .today h1 {
-    font-size: 42px;
-  }
-  .parts {
-    margin: 4px 0 8px;
+    font-size: 36px;
   }
   .parts .glyph {
     width: 58px;
@@ -1670,13 +1682,10 @@ html:has(.saved) body {
   .parts li {
     grid-template-columns: 58px 1fr;
     gap: 12px;
-    padding: 7px 0;
-  }
-  .parts div > b {
-    font-size: 24px;
+    padding: 4px 0;
   }
   .told .start {
-    min-height: 84px;
+    min-height: 66px;
   }
   .told-tile {
     padding: 10px 12px;
@@ -1754,39 +1763,68 @@ html:has(.saved) body {
 
 /* 375 x 667 phones. */
 @container (max-height: 660px) {
+  .today {
+    padding: 8px 14px 10px;
+  }
   .today h1 {
-    font-size: 36px;
+    font-size: 32px;
   }
   .today h1 + p {
     padding-bottom: 3px;
+  }
+  .parts {
+    margin: 2px 0 6px;
   }
   .parts .glyph {
     width: 52px;
   }
   .parts li {
     grid-template-columns: 52px 1fr;
-    padding: 4px 0;
-  }
-  .parts div > b {
-    font-size: 22px;
-  }
-  .start {
-    min-height: 72px;
-  }
-  .told .start {
-    min-height: 66px;
-  }
-  .told .parts li {
     padding: 3px 0;
   }
-  .told .parts p {
-    min-height: 18px;
+  .parts div > b {
+    font-size: 21px;
+    line-height: 1.04;
   }
-  .told .on-the-six {
+  .parts p {
+    min-height: 18px;
+    line-height: 1.12;
+  }
+  .parts .on-the-six {
     height: 22px;
   }
-  .told .on-the-six::after {
+  .parts .on-the-six::after {
     inset: -11px -4px;
+  }
+  .start {
+    min-height: 64px;
+    font-size: 34px;
+  }
+  /* With a message, the label and the key share a line. */
+  .told .start {
+    min-height: 56px;
+  }
+  .told .parts li {
+    padding: 1px 0;
+    border-top-width: 1.5px;
+  }
+  .told header {
+    grid-template-columns: auto 1fr auto;
+    column-gap: 8px;
+    align-items: baseline;
+  }
+  .told header p:first-child {
+    grid-column: auto;
+    line-height: 1.1;
+  }
+  .told h1 {
+    font-size: 26px;
+  }
+  .told h1 + p {
+    padding: 0;
+  }
+  .told:not(.short) .how-long {
+    display: none;
   }
   /* Room for the neck when there are chords, or the shape is open on Paused. */
   .get-set > div:has(+ .chords) {

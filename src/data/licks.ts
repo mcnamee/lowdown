@@ -411,6 +411,7 @@ export const licks: readonly Lick[] = [
       },
       {
         chords: [{ slot: 0, chord: '6' }],
+        hint: 'Slide the hand back two frets.',
         drums: drums('x..x....x.......', '....x.......x...', '................', 'x.x.x.x.x.x.x.x.', '................'),
         notes: [
           note(0, 2, 'low 6', 0, -3, 'index'),
@@ -441,6 +442,8 @@ export const licks: readonly Lick[] = [
       },
       {
         chords: [{ slot: 0, chord: '5' }],
+        hint: 'Move up two frets in the gap.',
+        loopHint: 'Move back two frets.',
         drums: drums('x..x..........x.', '....x.......x...', '................', 'x.x.x.x.x.x.x.x.', '................'),
         notes: [
           note(0, 2, '5', 2, -3, 'index'),
@@ -457,3 +460,17 @@ export const licks: readonly Lick[] = [
     ],
   },
 ];
+
+/** The rules for learning them, from sections 3 and 4 of docs/curriculum/licks.md. */
+export const lickRules = {
+  /** Clean, drums only, at target, on this many dates. */
+  daysToFinish: 2,
+  /** For Hear it: a long lick goes round fewer times. */
+  hearBars: { short: 6, long: 8 },
+  barsPerGo: 8,
+  /** Practice days in a row on a lick without progress, before offering another. */
+  stallAfter: 5,
+  /** Seconds of sound in one practice, before the section offers to end. */
+  enough: 150,
+  getSetSeconds: 4,
+};

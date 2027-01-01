@@ -7,6 +7,10 @@ import { chromium } from 'playwright-core';
 import { settled } from '../src/progress/play.testing.ts';
 import { toSaved } from '../src/storage/schema.ts';
 
+// Midday wherever this runs, so a run never crosses midnight and turns today's practice into yesterday's.
+const ahead = 12 - new Date().getUTCHours();
+process.env.TZ = `Etc/GMT${ahead > 0 ? '-' : '+'}${Math.abs(ahead)}`;
+
 export const DIST = new URL('../dist/', import.meta.url).pathname;
 /** Screen sizes, with what the clock and home bar take from the top and bottom. */
 export const IPHONE = { width: 390, height: 844, clock: 47, homeBar: 34 };
@@ -19,6 +23,7 @@ const TYPES = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.woff2': 'font/woff2',
+  '.mp3': 'audio/mpeg',
   '.webmanifest': 'application/manifest+json',
 };
 
@@ -100,6 +105,8 @@ export async function phone(browser, { installed = true, speed = 1, viewport = I
   context.newPage = async () => {
     const page = await newPage();
     page.cdp = await context.newCDPSession(page);
+    // SLOW=6 runs the page six times slower, to find a test that only passes on a fast machine.
+    if (process.env.SLOW) await page.cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.SLOW) });
     await safeAreas(page, { top: clock, bottom: homeBar });
     return page;
   };
@@ -161,6 +168,12 @@ export async function turn(page, phone, way) {
 export const picture = async (page) =>
   Buffer.from((await page.cdp.send('Page.captureScreenshot', { format: 'png' })).data, 'base64');
 
+/** The first real screen is up. On a slow machine it can come well after the page has loaded. */
+export const ready = async (page) => {
+  await page.locator('.screen').waitFor();
+  await page.locator('#splash').waitFor({ state: 'detached' });
+};
+
 /** Paused, the three answers and How this works ignore taps for their first 600ms. */
 export const settle = (page) => page.waitForTimeout(700);
 
@@ -209,6 +222,33 @@ export async function seasoned(browser, url, options, progress = settled()) {
   await seed(context, url, toSaved(progress));
   return context;
 }
+
+/** Taps Play, Loop or Hear on a lick's still screen, once the recordings are in and it takes taps again. */
+export async function playLickNow(page) {
+  await page.locator('.lick .settling').waitFor();
+  await settle(page);
+  await page.locator('.lick .settling').waitFor();
+  await page.locator('.lick .wait').waitFor({ state: 'detached' });
+  await settle(page);
+  await page.locator('.go .orange').click();
+  await page.locator('.playing, .lick-result').first().waitFor();
+}
+
+/** Waits for a moment in a lick: a sixteenth of a bar, from 0, and which bar of the lick it is in when two are up. */
+export const lickReaches = (page, slot, bar = null) =>
+  page.waitForFunction(
+    ({ slot, bar }) => {
+      // Fail at once, with what is there instead.
+      if (!document.querySelector('.playing')) throw new Error(`Not playing: ${document.querySelector('.say, .screen')?.innerText}`);
+      const maps = [...document.querySelectorAll('.playing .bar-map')];
+      return maps.some((map) => {
+        const counts = [...map.querySelectorAll('.ct')].filter((ct) => ct.getAttribute('font-size') !== '16');
+        return counts.findIndex((ct) => ct.classList.contains('lit')) === slot && (bar === null || map.getAttribute('aria-label').startsWith(`Bar ${bar}.`));
+      });
+    },
+    { slot, bar },
+    { polling: 'raf', timeout: 60_000 },
+  );
 
 /** From How this works to the first Get set. */
 export async function throughHow(page) {

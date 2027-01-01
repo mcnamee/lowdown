@@ -12,7 +12,7 @@ export function shapeToLearn(c: Curriculum, p: Progress): ShapeId | null {
   return wanted.find((shape) => shape !== null && !isMastered(c, p, shape)) ?? null;
 }
 
-const practiceDayOn = (p: Progress, date: LocalDate): number =>
+export const practiceDayOn = (p: Progress, date: LocalDate): number =>
   p.lastPractised === date ? p.practiceDays : p.practiceDays + 1;
 
 /** The mastered shape due a visit on this day, if there is one. */

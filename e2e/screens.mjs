@@ -2,12 +2,14 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { curriculum as c } from '../src/data/curriculum.ts';
-import { goIn, playDay, settled, withMastered } from '../src/progress/play.testing.ts';
-import { chooseKey, chooseShape, nextGo, startPractice } from '../src/progress/practice.ts';
+import { goIn, playDay, playNext, settled, withMastered } from '../src/progress/play.testing.ts';
+import { licks } from '../src/data/licks.ts';
+import { chooseLick } from '../src/progress/licks.ts';
+import { chooseKey, chooseShape, endPractice, nextGo, startPractice } from '../src/progress/practice.ts';
 import { setShowing } from '../src/progress/rules.ts';
 import { addDays, localDate, noProgress } from '../src/progress/types.ts';
 import { CURRENT_VERSION, toSaved } from '../src/storage/schema.ts';
-import { button, IPHONE, launch, MINI_IPHONE, phone, picture, seed, serve, settle, SMALL_IPHONE, throughHow, turn } from './harness.mjs';
+import { button, IPHONE, launch, lickReaches, MINI_IPHONE, phone, picture, playLickNow, seed, serve, settle, SMALL_IPHONE, throughHow, turn } from './harness.mjs';
 
 const folder = process.argv[2] ?? 'screens';
 mkdirSync(folder, { recursive: true });
@@ -97,7 +99,7 @@ const snapshot = (page, { width, height, clock, homeBar }) =>
   );
 
 async function shoot(name, progress, steps, options = {}) {
-  if (only && !name.includes(only)) return;
+  if (only && !only.split('|').some((part) => name.includes(part))) return;
   const take = async ([prefix, viewport]) => {
     const context = await phone(browser, { viewport, ...options });
     await seed(context, site.url, (progress ?? fresh).version ? progress : toSaved(progress ?? fresh));
@@ -116,7 +118,7 @@ async function shoot(name, progress, steps, options = {}) {
       return [s.scrollHeight - s.clientHeight, s.scrollWidth - s.clientWidth];
     });
     if (over[0] > 1 || over[1] > 1) console.log(`${prefix}${name} is ${over[0]}px too tall, ${over[1]}px too wide`);
-    if (context.errors.length) console.log(prefix, name, context.errors);
+    if (context.errors.length && !options.fails) console.log(prefix, name, context.errors);
     await context.close();
   };
   await Promise.all(sizes.map(take));
@@ -172,6 +174,7 @@ await shoot('02-today-return-visit', all(withMastered(fresh, 'major', 'majorFrom
 await shoot('02-today-part-way', all(months, upTo('minor', 'Eb', 'anyOrder')));
 await shoot('02-today-away', all(months, rested({ lastPractised: ago(9) }), inKey('Gb'), onShape('pentatonic')));
 await shoot('02-today-done', playDay(all(months, inKey('Eb')), today, () => 'nearly')[0]);
+await shoot('02-today-stopped-early', endPractice(playNext(all(months, inKey('Eb')), today, () => 'nearly')));
 await shoot('02-today-all-six', all(allSix, inKey('Db'), onShape('minorFromThree')));
 await shoot('02-today-new-version', all(months, inKey('Gb')), async (p) => { await p.evaluate(() => { document.querySelector('.today header p').textContent = 'New version ready. It loads next time you open.'; }); });
 await shoot('02-today-stalled', all(stuck(months), inKey('Gb')));
@@ -323,5 +326,106 @@ await shoot('14-how-demo-pentatonic-from-paused', game('pentatonic', 'A', 'inASo
 await shoot('14-how-reduce-motion-blues', first('blues', 'Gb', 'anyStart'), async (p) => { await start(p); await show(p); }, still);
 await shoot('14-how-reduce-motion-from-today', months, async (p) => { await opened(p); await show(p); }, still);
 await shoot('14-how-first-get-set', never, async (p) => { await start(p); await throughHow(p); await p.waitForTimeout(3500); }, live);
+// Licks. The first three sections are over, so Carry on opens the lick.
+const songDone = (key = 'D') => (p) => playDay(all(p, inKey(key)), today, () => 'nearly')[0];
+const LICK = { step: 'hear', bars: [], bassDone: false, loopTempo: 60, nextTempo: 60, nearlies: 0, bestBass: null, bestDrums: null, cleanDays: [], key: 'D', lastGo: 1, run: null };
+const onLick = (id, saved) => (p) => {
+  const now = chooseLick(c, p, today, id);
+  const { startTempo } = licks.find((lick) => lick.id === id);
+  if (!saved) return now;
+  const each = { ...now.licks.each, [id]: { ...LICK, loopTempo: startTempo, nextTempo: startTempo, ...saved } };
+  return { ...now, licks: { ...now.licks, each, goCount: 9 } };
+};
+const yours = (...ids) => (p) => ({
+  ...p,
+  licks: { ...p.licks, goCount: 20, each: { ...p.licks.each, ...Object.fromEntries(ids.map((id, i) => [id, { ...LICK, step: 'drums', bars: [0, 1], bassDone: true, nextTempo: 90, bestBass: 90, bestDrums: 100, cleanDays: [ago(9), ago(8)], lastGo: i + 1 }])) } },
+});
+const lick = (id, saved, key = 'D') => all(fresh, songDone(key), onLick(id, saved));
+const atBass = { step: 'bass', bars: [0, 1, 2, 3] };
+const atDrums = { ...atBass, step: 'drums', bassDone: true, bestBass: 80 };
+const openLick = async (p) => { await start(p); await p.locator('.lick .go').waitFor(); await settle(p); };
+const play = async (p) => { await openLick(p); await playLickNow(p); };
+const playLick = (slot, bar) => async (p) => { await play(p); await lickReaches(p, slot, bar); };
+const countIn = async (p) => { await play(p); await p.locator('.count.big span.on', { hasText: '2' }).waitFor(); };
+const rate = (result) => async (p) => {
+  await play(p);
+  await p.getByRole('heading', { name: 'How was that?' }).waitFor({ timeout: 60_000 });
+  await settle(p);
+  if (result) await p.locator('.rate').nth(['clean', 'nearly', 'notYet'].indexOf(result)).click();
+};
+const noKit = (how) => async (p) => { await p.route('**/kit-*.mp3', how); await start(p); };
+const never2 = () => {};
+
+await shoot('20-today-lick-next', all(months, songDone(), onLick('earlyBird', { step: 1, bars: [0] })));
+await shoot('20-today-lick-done', all(months, songDone(), onLick('earlyBird', { ...atDrums, cleanDays: [today] }), (p) => ({ ...p, licks: { ...p.licks, today: { ...p.licks.today, played: true, done: true } } })));
+await shoot('20-today-lick-fresh-visit', all(months, inKey('Gb'), yours('earlyBird'), onLick('earlyBird')));
+await shoot('20-today-lick-stalled', all(months, inKey('D'), onLick('earlyBird', { ...atBass, nextTempo: 80, run: { day: ago(1), quietDays: 5, moved: false } })));
+await shoot('20-today-lick-stalled-away', all(months, rested({ lastPractised: ago(9) }), inKey('Gb'), onLick('sundayShoes', { ...atBass, nextTempo: 80, run: { day: ago(1), quietDays: 5, moved: false } })));
+await shoot('21-your-lick-first', all(fresh, songDone(), (p) => ({ ...p, explained: p.explained.filter((t) => t !== 'yourLick') })), start);
+await shoot('21-your-lick-from-today', months, async (p) => { await opened(p); await settle(p); await button(p, 'Your lick').click(); });
+await shoot('22-hear', lick('earlyBird'), openLick);
+await shoot('22-hear-kitchen', lick('kitchenLight', undefined, 'Eb'), openLick);
+await shoot('22-hear-hallway', lick('hallway'), openLick);
+await shoot('22-hear-loading', lick('earlyBird'), async (p) => { await noKit(never2)(p); await p.locator('.wait').waitFor(); }, { serviceWorkers: 'block' });
+await shoot('22-hear-failed', lick('earlyBird'), async (p) => { await noKit((r) => r.abort())(p); await button(p, 'Try again').waitFor(); }, { serviceWorkers: 'block', fails: true });
+await shoot('22-loop-failed', lick('kitchenLight', { step: 0 }), async (p) => { await noKit((r) => r.abort())(p); await button(p, 'Try again').waitFor(); }, { serviceWorkers: 'block', fails: true });
+await shoot('22-heard', lick('earlyBird'), async (p) => { await playLick(2, 1)(p); await button(p, 'Stop').click(); });
+await shoot('22-hearing', lick('earlyBird'), playLick(1, 2), live);
+await shoot('22-hearing-kitchen', lick('kitchenLight'), playLick(6, 1), live);
+await shoot('22-hearing-count-in', lick('earlyBird'), countIn, live);
+await shoot('23-learn-1', lick('earlyBird', { step: 0 }), openLick);
+await shoot('23-learn-1-last-note', lick('earlyBird', { step: 0 }), async (p) => { await openLick(p); await p.locator('.bar-map button').last().click(); });
+await shoot('23-learn-2', lick('earlyBird', { step: 1, bars: [0] }), openLick);
+await shoot('23-learn-kitchen', lick('kitchenLight', { step: 0 }), async (p) => { await openLick(p); await p.locator('.bar-map button').nth(1).click(); });
+await shoot('23-learn-kitchen-slide', lick('kitchenLight', { step: 0 }), async (p) => { await openLick(p); await p.locator('.bar-map button').nth(2).click(); });
+await shoot('23-learn-hallway-4', lick('hallway', { step: 3, bars: [0, 1, 2] }, 'Gb'), async (p) => { await openLick(p); await p.locator('.bar-map button').last().click(); });
+await shoot('23-learn-hallway-4-first', lick('hallway', { step: 3, bars: [0, 1, 2] }, 'Gb'), openLick);
+await shoot('23-learn-oil', lick('oilStain', { step: 0 }), async (p) => { await openLick(p); await p.locator('.bar-map button').nth(5).click(); });
+await shoot('23-loop-count-in', lick('earlyBird', { step: 0 }), countIn, live);
+await shoot('23-loop', lick('earlyBird', { step: 1 }), playLick(1), live);
+await shoot('23-loop-kitchen', lick('kitchenLight', { step: 0 }), playLick(7), live);
+await shoot('23-loop-hallway', lick('hallway', { step: 0 }, 'E'), playLick(10), live);
+await shoot('24-bass', lick('oilStain', atBass), openLick);
+await shoot('24-bass-hallway', lick('hallway', atBass), openLick);
+await shoot('24-bass-after-the-last-bar', lick('earlyBird', { step: 1, bars: [0] }), async (p) => { await playLick(6)(p); await button(p, 'Got it').click(); });
+await shoot('24-with-the-bass', lick('downInEgypt', atBass), playLick(6, 1), live);
+await shoot('24-with-the-bass-hallway', lick('hallway', atBass), playLick(10, 2), live);
+await shoot('24-with-the-bass-no-sound', lick('earlyBird', atBass), async (p) => {
+  await openLick(p);
+  await p.evaluate(() => { AudioContext.prototype.resume = () => new Promise(() => {}); Object.defineProperty(AudioContext.prototype, 'state', { get: () => 'suspended' }); });
+  await p.locator('.go .orange').click();
+  await p.getByText("Sound didn't start.").waitFor();
+});
+await shoot('25-drums', lick('oilStain', atDrums), openLick);
+await shoot('25-drums-hallway', lick('hallway', atDrums), openLick);
+await shoot('25-drums-new-key', lick('oilStain', { ...atDrums, key: 'G' }, 'Gb'), openLick);
+await shoot('25-drums-notes', lick('oilStain', atDrums), async (p) => { await openLick(p); await p.getByText('Show the notes').click(); });
+await shoot('25-drums-only', lick('earlyBird', { ...atDrums, nextTempo: 90 }), playLick(1, 2), live);
+await shoot('25-drums-only-count-in', lick('earlyBird', { ...atDrums, nextTempo: 90 }), countIn, live);
+await shoot('25-drums-only-hallway', lick('hallway', { ...atDrums, nextTempo: 90 }), playLick(10, 2), live);
+const after = (name, progress, result) => shoot(`26-${name}`, progress, rate(result), { ...quick, settle: 900 });
+await after('result', lick('oilStain', atDrums));
+await after('bass-clean', lick('oilStain', atBass), 'clean');
+await after('bass-up-to-speed', lick('oilStain', { ...atBass, nextTempo: 80 }), 'clean');
+await after('bass-not-yet', lick('oilStain', { ...atBass, nextTempo: 80 }), 'notYet');
+await after('drums-first-day', lick('oilStain', { ...atDrums, nextTempo: 80 }), 'clean');
+await after('drums-nearly', lick('takeYourTime', { ...atDrums, nextTempo: 70 }), 'nearly');
+await after('drums-not-yet', lick('oilStain', { ...atDrums, nextTempo: 80 }), 'notYet');
+await after('visit-not-yet', all(fresh, songDone(), yours('earlyBird'), onLick('earlyBird')), 'notYet');
+await after('finished', lick('earlyBird', { ...atDrums, nextTempo: 90, cleanDays: [ago(1)] }), 'clean');
+await after('finished-last', all(fresh, yours(...licks.map((l) => l.id).filter((id) => id !== 'hallway')), songDone(), onLick('hallway', { ...atDrums, nextTempo: 90, cleanDays: [ago(1)] })), 'clean');
+const someYours = all(months, inKey('D'), yours('earlyBird', 'sideDoor'), onLick('oilStain', { ...atBass, nextTempo: 60 }), onLick('downInEgypt', { step: 1, bars: [0] }));
+const toLicks = async (p) => { await tab(p); await p.getByRole('heading', { name: 'Your licks' }).evaluate((e) => e.scrollIntoView({ block: 'center' })); };
+await shoot('27-progress-licks', someYours, toLicks);
+await shoot('27-progress-licks-none', months, toLicks);
+await shoot('27-progress-licks-all', all(months, yours(...licks.map((l) => l.id))), toLicks);
+await shoot('27-all-licks', someYours, async (p) => { await tab(p); await button(p, 'See all ten licks').click(); });
+await shoot('27-change-lick', someYours, (p) => button(p, 'Change lick').click());
+await shoot('27-change-lick-far-down', all(months, onLick('hallway', { step: 2 })), (p) => button(p, 'Change lick').click());
+const openOne = (name) => async (p) => { await toLicks(p); await p.getByRole('button', { name: new RegExp(`^${name}\\.`) }).click(); };
+await shoot('27-one-lick', someYours, openOne('Early Bird'));
+await shoot('27-one-lick-under-way', someYours, openOne('Down in Egypt'));
+await shoot('27-one-lick-hallway', someYours, async (p) => { await tab(p); await button(p, 'See all ten licks').click(); await p.getByRole('button', { name: /^Hallway/ }).click(); });
+await shoot('27-one-lick-hallway-bar-2', someYours, async (p) => { await tab(p); await button(p, 'See all ten licks').click(); await p.getByRole('button', { name: /^Hallway/ }).click(); await button(p, 'Bar 2').click(); });
 await browser.close();
 site.close();

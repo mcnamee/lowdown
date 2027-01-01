@@ -5,11 +5,14 @@ import { curriculum as c } from '../data/curriculum.ts';
 import type { BoxId, ExerciseId } from '../data/types.ts';
 import { chooseKey, startPractice, todaysPractice } from '../progress/practice.ts';
 import { applyResult, isMastered, isShowing, nextPattern, nextTempo } from '../progress/rules.ts';
-import { noProgress, type Progress } from '../progress/types.ts';
+import { randomDays, randomLicks } from '../progress/play.testing.ts';
+import { heardLick, todaysLick } from '../progress/licks.ts';
+import { noLicks, noProgress, type Progress } from '../progress/types.ts';
 import { makeBackup, readBackup } from './backup.ts';
 // Weeks of practice, written by the two live versions themselves. Never edit these.
 import lastOfOne from './fixtures/version-1.json';
 import lastOfTwo from './fixtures/version-2.json';
+import lastOfThree from './fixtures/version-3.json';
 import { CURRENT_VERSION, migrate, readSaved, toSaved, UnreadableError } from './schema.ts';
 import { loadProgress, replaceProgress, setAsideAndStartFresh, updateProgress } from './store.ts';
 
@@ -29,8 +32,8 @@ const VERSION_1 = `{"version":1,"progress":{"goCount":1,"practiceDays":1,"lastPr
 /** The same, from version 2, after How this works for Any start. Never edit it either. */
 const VERSION_2 = VERSION_1.replace('{"version":1,"progress":{', '{"version":2,"progress":{"explained":["anyStart"],');
 
-/** What both become. */
-const VERSION_3: Progress = {
+/** What both become. Weeks of results are in the fixtures. */
+const BOTH: Progress = {
   explained: [],
   hadOldNames: true,
   goCount: 1,
@@ -53,6 +56,7 @@ const VERSION_3: Progress = {
   run: null,
   practice: null,
   last: null,
+  licks: { each: {}, chosen: null, waiting: [], goCount: 0, today: null, last: null },
 };
 
 async function raw(key: string | null, put?: unknown): Promise<unknown> {
@@ -87,10 +91,10 @@ beforeEach(() => {
 
 describe('versions', () => {
   it('reads version 1 data, with How this works still to come', () => {
-    expect(readSaved(JSON.parse(VERSION_1))).toEqual(VERSION_3);
+    expect(readSaved(JSON.parse(VERSION_1))).toEqual(BOTH);
   });
   it('reads version 2 data', () => {
-    expect(readSaved(JSON.parse(VERSION_2))).toEqual({ ...VERSION_3, explained: ['anyStart'] });
+    expect(readSaved(JSON.parse(VERSION_2))).toEqual({ ...BOTH, explained: ['anyStart'] });
   });
   it('reads its own data as it is', () => {
     expect(readSaved(JSON.parse(JSON.stringify(toSaved(some))))).toEqual(some);
@@ -177,6 +181,60 @@ describe.each([
   });
 });
 
+/** Every field a version 3 record has, listed by hand so nothing can go missing without a test saying so. */
+const THREE_HAS = ['chosenShape', 'explained', 'filledKeys', 'goCount', 'hadOldNames', 'last', 'lastPractised', 'practice', 'practiceDays', 'run', 'shapes', 'waitingShapes'];
+
+/** Before and after must match, field by field, with licks added beside them and nothing else. */
+function expectUntouched(old: { version: number; progress: object }) {
+  const before = JSON.stringify(old);
+  const { licks, ...rest } = readSaved(old);
+  expect(licks).toEqual(noLicks());
+  expect(Object.keys(rest).sort()).toEqual(THREE_HAS);
+  for (const name of THREE_HAS) expect([name, rest[name as keyof typeof rest]]).toEqual([name, old.progress[name as keyof object]]);
+  expect(JSON.stringify(old)).toBe(before);
+}
+
+describe('results from the third release', () => {
+  it('ten weeks of them come through exactly as they were', () => {
+    expect(Object.keys(lastOfThree.progress).sort()).toEqual(THREE_HAS);
+    expect(lastOfThree.progress).toMatchObject({ goCount: 441, practiceDays: 73 });
+    expectUntouched(lastOfThree);
+  });
+  it('so do hundreds of made-up histories', () => {
+    const starts = [noProgress(), readSaved(lastOfOne), readSaved(lastOfTwo), readSaved(lastOfThree)];
+    for (let seed = 1; seed <= 400; seed++) {
+      const { licks, ...three } = randomDays(seed, starts[seed % 4]!, 1 + (seed % 20));
+      expect(licks).toEqual(noLicks());
+      expectUntouched(JSON.parse(JSON.stringify({ version: 3, progress: three })));
+    }
+  });
+  it('and the player carries on where they left off', () => {
+    const { licks: _, ...before } = readSaved(lastOfThree);
+    const now = readSaved(lastOfThree);
+    const day = now.practice!.date;
+    expect(todaysPractice(c, now, day)).toEqual(before.practice);
+    expect(todaysLick(c, now, day)).toMatchObject({ lick: 'earlyBird', visit: false, done: false });
+  });
+  it('nothing done on a lick changes any of it', () => {
+    for (let seed = 1; seed <= 150; seed++) {
+      const { licks: _, ...before } = readSaved(lastOfThree);
+      const { licks, ...after } = randomLicks(seed, readSaved(lastOfThree), 12);
+      expect(after).toEqual(before);
+      expect(licks.goCount).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('results with licks', () => {
+  it('come back exactly as they were, from the phone and from a backup', async () => {
+    for (let seed = 1; seed <= 150; seed++) {
+      const p = randomLicks(seed, readSaved(lastOfThree), 1 + (seed % 25));
+      expect(readSaved(JSON.parse(JSON.stringify(toSaved(p))))).toEqual(p);
+      if (seed % 10 === 0) expect(readBackup(c, await makeBackup(p).text()).progress).toEqual(p);
+    }
+  });
+});
+
 it('weeks of results give the shapes and keys a player would expect', () => {
   const one = readSaved(lastOfOne);
   // Any order: six clean days over G, A and D. Any start: three. In a song: one.
@@ -240,7 +298,7 @@ describe('converting a box', () => {
 });
 
 describe('the store', () => {
-  it.each([JSON.parse(VERSION_1), lastOfOne, lastOfTwo])('converts an old record once, and keeps it as it was', async (old) => {
+  it.each([JSON.parse(VERSION_1), lastOfOne, lastOfTwo, lastOfThree])('converts an old record once, and keeps it as it was', async (old) => {
     await raw('progress', old);
     const loaded = await loadProgress();
     expect(loaded).toEqual(readSaved(old));
@@ -260,7 +318,7 @@ describe('the store', () => {
     expect(await raw('progress')).toEqual(lastOfTwo);
     // The next save does it, with the copy.
     await updateProgress(clean('2026-12-01'));
-    expect(await raw('progress')).toMatchObject({ version: 3, progress: { goCount: lastOfTwo.progress.goCount + 1 } });
+    expect(await raw('progress')).toMatchObject({ version: CURRENT_VERSION, progress: { goCount: lastOfTwo.progress.goCount + 1 } });
     expect(await kept('version-2')).toEqual([lastOfTwo]);
   });
   it.each([1, 2])('a conversion cut off at write %i leaves the old record as it was', async (writes) => {
@@ -311,7 +369,7 @@ describe('the store', () => {
     expect(await loadProgress()).toEqual(some);
   });
   it('leaves data it cannot read alone until the player starts fresh, then keeps a copy', async () => {
-    const bad = { version: 3, progress: { goCount: 'lots' } };
+    const bad = { version: CURRENT_VERSION, progress: { goCount: 'lots' } };
     await raw('progress', bad);
     await expect(loadProgress()).rejects.toThrow(UnreadableError);
     await expect(updateProgress(clean('2026-03-01'))).rejects.toThrow(UnreadableError);
@@ -365,7 +423,7 @@ describe('backups', () => {
     const busy = chooseKey(c, some, '2026-03-02', 'Gb');
     expect(readBackup(c, await makeBackup(busy, now).text())).toEqual({ savedAt: now, progress: busy });
   });
-  it.each([JSON.parse(VERSION_1), JSON.parse(VERSION_2), lastOfOne, lastOfTwo])('from an older version are converted the same way', (old) => {
+  it.each([JSON.parse(VERSION_1), JSON.parse(VERSION_2), lastOfOne, lastOfTwo, lastOfThree])('from an older version are converted the same way', (old) => {
     expect(readBackup(c, file(old))).toEqual({ savedAt: now, progress: readSaved(old) });
   });
 
@@ -377,6 +435,7 @@ describe('backups', () => {
     return JSON.stringify(file);
   };
   const old = () => JSON.parse(file(JSON.parse(VERSION_2)));
+  const licked = () => JSON.parse(file(toSaved(heardLick(c, some, { day: '2026-03-02', lick: 'earlyBird', key: 'D' }))));
   const anyStart = (f: Loose) => f.progress.shapes.major.exercises.anyStart;
   it.each<[string, string]>([
     ['empty', ''],
@@ -401,6 +460,15 @@ describe('backups', () => {
     ['no list of what was explained', change((f) => delete f.progress.explained)],
     ['something unknown explained', change((f) => (f.progress.explained = ['solo']))],
     ['an unknown result', change((f) => (f.progress.last.go.result = 'amazing'))],
+    ['no licks', change((f) => delete f.progress.licks, licked)],
+    ['an unknown lick', change((f) => (f.progress.licks.each.attic = f.progress.licks.each.earlyBird), licked)],
+    ['an unknown lick for today', change((f) => (f.progress.licks.today.lick = 'attic'), licked)],
+    ['an unknown chosen lick', change((f) => (f.progress.licks.chosen = 'attic'), licked)],
+    ['an unknown waiting lick', change((f) => f.progress.licks.waiting.push('attic'), licked)],
+    ['a bar the lick does not have', change((f) => f.progress.licks.each.earlyBird.bars.push(2), licked)],
+    ['an unknown step', change((f) => (f.progress.licks.each.earlyBird.step = 'encore'), licked)],
+    ['an unknown key for a lick', change((f) => (f.progress.licks.each.earlyBird.key = 'H'), licked)],
+    ['a clean day that does not exist', change((f) => (f.progress.licks.each.earlyBird.cleanDays = ['2026-02-31']), licked)],
     ['an old one with no boxes', change((f) => delete f.progress.boxes, old)],
     ['an old one with an unknown box', change((f) => (f.progress.boxes['attic:G'] = f.progress.boxes['home:G']), old)],
     ['an old one with a tempo in words', change((f) => (f.progress.boxes['home:G'].exercises.anyStart.nextTempo = '100'), old)],

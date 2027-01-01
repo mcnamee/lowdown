@@ -11,7 +11,7 @@ import type { Session, SessionControls } from './useSession.ts';
 
 /** In place of Saved, for the two biggest moments: a shape mastered, and the last key filled. */
 export function Won({ session, controls, progress: p }: { session: Session; controls: SessionControls; progress: Progress }) {
-  const { headline, won, wonLine, next, nextGo } = session.summary!;
+  const { headline, won, wonLine, next, nextGo, lickNext } = session.summary!;
   const { box } = session.go;
   const justWon = getShape(curriculum, box);
   const yours = masteredShapes(curriculum, p);
@@ -51,7 +51,7 @@ export function Won({ session, controls, progress: p }: { session: Session; cont
       )}
       <NextTile next={next} showing />
       <div className="grow" />
-      <SavedButtons controls={controls} more={nextGo !== null} />
+      <SavedButtons controls={controls} more={nextGo !== null || lickNext} />
     </main>
   );
 }

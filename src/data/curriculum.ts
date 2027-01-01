@@ -327,7 +327,7 @@ export const curriculum: Curriculum = {
   barsPerGo: 16,
   howThisWorks: {
     app: "Play your bass along with the drums. lowdown can't hear you. After 16 bars, you say how it went.",
-    day: 'Each day has one key. Play the Major scale, then a new shape, then both in a song.',
+    day: 'Each day has one key. Play the Major scale, then a new shape, then both in a song, then a lick.',
     demoTempo: 50,
     demoStart: 3,
     demoNextStart: '1',

@@ -9,6 +9,8 @@ import { curriculum as c } from '../src/data/curriculum.ts';
 import { addDays, localDate, noProgress } from '../src/progress/types.ts';
 import { goIn, playDay, settled, withMastered } from '../src/progress/play.testing.ts';
 import { chooseKey, chooseShape, startPractice } from '../src/progress/practice.ts';
+import { licks } from '../src/data/licks.ts';
+import { chooseLick } from '../src/progress/licks.ts';
 import { explain } from '../src/progress/rules.ts';
 import { CURRENT_VERSION, readSaved, toSaved } from '../src/storage/schema.ts';
 import { launchImage, launchMedia, launchScreens } from '../launch-screens.ts';
@@ -17,9 +19,12 @@ import {
   DIST,
   IPHONE,
   launch,
+  lickReaches,
   MINI_IPHONE,
   phone,
   pixelsApart,
+  playLickNow,
+  ready,
   saved,
   savedRecord,
   seasoned,
@@ -70,7 +75,7 @@ async function openOn(context, site, date = today) {
   const page = await context.newPage();
   await page.clock.setFixedTime(nine(date));
   await page.goto(site.url);
-  await page.locator('#splash').waitFor({ state: 'detached' });
+  await ready(page);
   return page;
 }
 const start = (page) => page.locator('.start').click();
@@ -135,7 +140,8 @@ test('first open to a saved result, then a reload keeps it', async (site, browse
   assert.deepEqual(await parts(page), [
     "First / Major scale / Warm up in today's key",
     'Then, new shape / Minor scale / Key of E',
-    'Last / In a song / Key of G, then E',
+    'Then / In a song / Key of G, then E',
+    'Last, new lick / Early Bird / Hear it first',
   ]);
   assert.equal(await page.locator('.nine').count(), 0, 'no marks before the first one');
   await button(page, 'Progress').click();
@@ -196,9 +202,12 @@ test('a shape is mastered in three keys on three dates, and fills a key each day
     );
     if (i === 2) break;
     await text(page, `${i + 1} of 3 keys`).waitFor();
-    await button(page, 'Back to Today').click();
-    await text(page, "Done for today. Today's key").waitFor();
-    assert.equal(await page.getByText('About 10 minutes').count(), 0);
+    await text(page, 'Next, your lick').waitFor();
+    await button(page, 'Done for today').click();
+    await text(page, "Practice done. Today's key").waitFor();
+    assert.equal(await page.getByText('About 13 minutes').count(), 0);
+    // The practice counts without the lick, which is still there to play.
+    await button(page, 'Carry on').waitFor();
     const { shapes, filledKeys } = await saved(page);
     assert.equal(filledKeys.length, i + 1);
     assert.equal(shapes.minor.exercises.inASong.cleanKeys.length, i + 1);
@@ -212,7 +221,7 @@ test('a shape is mastered in three keys on three dates, and fills a key each day
   await playGoes(page, 1, 'Clean');
   assert.equal(await yours.innerText(), 'Minor scale\nis yours.');
   await text(page, '2 of 6 shapes are yours.').waitFor();
-  await heading(page, 'Major pentatonic').waitFor();
+  await heading(page, 'Early Bird').waitFor();
   // Changing the answer takes it away, and brings it back.
   await button(page, 'Change result').click();
   await answer(page, 'Nearly');
@@ -220,7 +229,7 @@ test('a shape is mastered in three keys on three dates, and fills a key each day
   await button(page, 'Change result').click();
   await answer(page, 'Clean');
   assert.equal(await yours.innerText(), 'Minor scale\nis yours.');
-  await button(page, 'Back to Today').click();
+  await button(page, 'Done for today').click();
   await button(page, 'Progress').click();
   await page.getByRole('button', { name: 'Minor scale, Yours, in every key, on now' }).waitFor();
   await page.getByRole('img', { name: '3 of 12 keys filled: G, A, D.' }).waitFor();
@@ -267,7 +276,8 @@ test('changing key and shape, before a practice and part-way through', async (si
   assert.deepEqual(await parts(page), [
     "First / Major scale / Warm up in today's key",
     'Then, new shape / Blues scale / See it first',
-    'Last / In a song / Both shapes together',
+    'Then / In a song / Both shapes together',
+    'Last, new lick / Early Bird / Hear it first',
   ]);
   await start(page);
   await playGoes(page, 2, 'Clean');
@@ -284,7 +294,8 @@ test('changing key and shape, before a practice and part-way through', async (si
   assert.deepEqual(await parts(page), [
     'Done / Major scale / 1 of 12 keys filled',
     'Next, new shape / Minor scale / Open strings',
-    'Last / In a song / Both shapes together',
+    'Then / In a song / Both shapes together',
+    'Last, new lick / Early Bird / Hear it first',
   ]);
   await button(page, 'Carry on').click();
   await page.getByText('Low 6 at open E string, no finger.').waitFor();
@@ -352,8 +363,8 @@ test('a return visit keeps the shape, whatever the result', async (site, browser
   await page.getByText('This one stays yours.').waitFor();
   await button(page, 'Next go').click();
   await playGoes(page, 3, 'Nearly');
-  await text(page, 'Major from the 2 is still yours.').waitFor();
-  await button(page, 'Back to Today').click();
+  await text(page, 'Next, your lick').waitFor();
+  await button(page, 'Done for today').click();
   await button(page, 'Progress').click();
   await page.getByRole('button', { name: 'Major from the 2, Yours, in every key, on now' }).waitFor();
   return context;
@@ -540,6 +551,20 @@ oldTab('a result', {
     assert.equal(await page.locator('.rate').count(), 0);
   },
 });
+oldTab('a lick result', {
+  before: async (page) => {
+    await writeRecord(page, toSaved(withLick('earlyBird', AT_BASS)(songsDone())));
+    await page.reload();
+    await playLick(page);
+    await heading(page, 'How was that?').waitFor();
+  },
+  act: (page) => answer(page, 'Clean'),
+  told: (page) => text(page, `That didn't save. ${UPDATED}`).waitFor(),
+});
+oldTab('a change of lick', {
+  before: (page) => button(page, 'Change lick').click(),
+  act: (page) => page.getByRole('button', { name: /^Hallway/ }).click(),
+});
 // Told before the practice, not after playing it for nothing.
 oldTab('Start', { act: start });
 oldTab('a choice', {
@@ -606,8 +631,9 @@ test('one shape moves along the neck, and Practise this one plays it there', asy
   assert.equal(await todaysKey(page), 'D');
   assert.deepEqual(await parts(page), [
     'Done / Major from the 2 / 0 of 9 done',
-    'Done / Major scale / 0 of 12 keys filled',
-    'Done / In a song / Both shapes together',
+    'Not today / Major scale / 0 of 12 keys filled',
+    'Not today / In a song / Both shapes together',
+    'Not today / Early Bird / Hear it first',
   ]);
   assert.equal((await saved(page)).chosenShape, 'majorFromTwo');
   return context;
@@ -656,6 +682,29 @@ const keptCopies = (page) =>
         };
       }),
   );
+
+test('weeks of results from the third release survive the update, with licks added beside them', async (site, browser) => {
+  const record = JSON.parse(readFileSync(new URL('../src/storage/fixtures/version-3.json', import.meta.url)));
+  const context = await phone(browser, { speed: 60 });
+  await seed(context, site.url, record);
+  // A practice was stopped part-way through, on this day.
+  const page = await openOn(context, site, record.progress.practice.date);
+  await button(page, 'Go again').waitFor();
+  assert.equal(await heading(page, "What's changed").count(), 0);
+  const now = await savedRecord(page);
+  assert.equal(now.version, CURRENT_VERSION);
+  const { licks, ...rest } = now.progress;
+  assert.deepEqual(rest, record.progress);
+  assert.deepEqual(licks, { each: {}, chosen: null, waiting: [], goCount: 0, today: null, last: null });
+  assert.deepEqual(await keptCopies(page), [record], 'the old record is kept as it was');
+  await start(page);
+  await playGoes(page, 1, 'Nearly');
+  const after = await saved(page);
+  assert.equal(after.goCount, record.progress.goCount + 1);
+  assert.deepEqual(after.filledKeys, record.progress.filledKeys);
+  assert.deepEqual(await keptCopies(page), [record]);
+  return context;
+});
 
 const RELEASES = { first: 'version-1', second: 'version-2' };
 const OLD_NAMES = /\b(Home|Basement|Next Door|Garage|Five-note)\b/;
@@ -737,7 +786,7 @@ test('a phone too full to convert the old results still opens them, and keeps th
   await button(page, 'Change key').click();
   await page.getByRole('button', { name: /^C\b/ }).click();
   await page.waitForTimeout(300);
-  assert.equal((await savedRecord(page)).version, 3);
+  assert.equal((await savedRecord(page)).version, CURRENT_VERSION);
   assert.deepEqual(await keptCopies(page), [record]);
   return context;
 });
@@ -836,10 +885,10 @@ test('a full practice with the network off, from a cold open', async (site, brow
     `${major}, In a song`,
     `${minor}, In a song`,
   ]);
-  await text(page, '8 goes. Key of G.').waitFor();
+  await text(page, 'Next, your lick').waitFor();
   assert.ok(await page.evaluate(() => document.fonts.check('700 40px DynaPuff') && document.fonts.check('18px Outfit')));
   await page.reload();
-  await text(page, "Done for today. Today's key").waitFor();
+  await text(page, "Practice done. Today's key").waitFor();
   return context;
 });
 
@@ -1331,14 +1380,14 @@ test('a first practice from scratch, with the network off', async (site, browser
     if (i === 1) await page.getByText('Same tempo. Go again. Shape hidden.').waitFor();
     if (i < practice.length - 1) await button(page, 'Next go').click();
   }
-  await text(page, '8 goes. Key of G.').waitFor();
+  await text(page, 'Next, your lick').waitFor();
   const p = await saved(page);
   assert.deepEqual(p.explained, ['anyStart', 'anyOrder', 'sitsOnTheSix', 'inASong']);
   assert.equal(p.shapes.major.showing, false);
   assert.ok(Object.values(p.shapes).every(({ exercises }) => Object.values(exercises).every((e) => e.cleanKeys.length === 0)));
   await page.reload();
-  await button(page, 'Go again').click();
-  await text(page, 'Get set').waitFor();
+  await button(page, 'Carry on').click();
+  await heading(page, 'Your lick').waitFor();
   return context;
 });
 
@@ -1568,6 +1617,7 @@ test('How this works fits every phone, either way round', async (site, browser) 
       contexts.push(context);
       const page = await context.newPage();
       await page.goto(site.url);
+      await ready(page);
       const fits = async (what) => {
         for (const way of ['left', 'upright']) {
           await turn(page, size, way);
@@ -1589,6 +1639,9 @@ test('How this works fits every phone, either way round', async (site, browser) 
         await button(page, 'Back').click();
         await settle(page);
       }
+      await button(page, 'Your lick').click();
+      await fits('Your lick');
+      await settle(page);
       await button(page, 'Back').click();
       await button(page, 'Start').click();
       await fits('first words');
@@ -1671,11 +1724,15 @@ test('Today and the new screens fit every phone, with the longest names', async 
         await fits('Change shape');
         await oneLine(page.locator('.shape-row b'));
         await button(page, 'Today').click();
+        await button(page, 'Change lick').click();
+        await fits('Change lick', true);
+        await oneLine(page.locator('.shape-row b'));
+        await button(page, 'Today').click();
       }
       await button(page, 'Progress').click();
       await fits('Progress', true);
       await oneLine(page.locator('.shape-row b'));
-      const list = await page.locator('.list').boundingBox();
+      const list = await page.locator('.list').first().boundingBox();
       const nav = await page.locator('.nav').boundingBox();
       assert.ok(list.y + list.height < nav.y, 'all six rows are in view');
       for (const { name } of i === 0 ? c.shapes : []) {
@@ -1697,8 +1754,426 @@ test('Today and the new screens fit every phone, with the longest names', async 
   return { errors: contexts.flatMap((context) => context.errors) };
 });
 
+// Licks. The nine numbered things a lick has to do are in docs/briefs/licks.md.
+
+/** The first three sections are over, in the key of D. */
+function songsDone(date = today, from = settled()) {
+  return playDay(chooseKey(c, from, date, 'D'), date, () => 'nearly')[0];
+}
+const NEW_LICK = { step: 'hear', bars: [], bassDone: false, loopTempo: 60, nextTempo: 60, nearlies: 0, bestBass: null, bestDrums: null, cleanDays: [], key: 'D', lastGo: 1, run: null };
+const AT_BASS = { step: 'bass', bars: [0, 1] };
+const AT_DRUMS = { ...AT_BASS, step: 'drums', bassDone: true, nextTempo: 90, bestBass: 90 };
+/** Up to somewhere on a lick. */
+function withLick(id, saved) {
+  return (p) => ({ ...p, licks: { ...p.licks, goCount: 9, each: { ...p.licks.each, [id]: { ...NEW_LICK, ...saved } } } });
+}
+const lickRow = async (page) => (await parts(page))[3];
+/** From Today to the moving screen of a lick. */
+async function playLick(page) {
+  await button(page, 'Carry on').click();
+  await playLickNow(page);
+}
+const lickTitle = (page) => page.locator('.say h1').textContent();
+const spoken = (page) => page.evaluate(() => document.querySelector('.playing .neck svg')?.getAttribute('aria-label'));
+
+test('a first lick: heard, learnt a bar at a time, played with the bass, and there after closing', async (site, browser) => {
+  const p = songsDone();
+  const context = await seasoned(browser, site.url, { speed: 6 }, { ...p, explained: p.explained.filter((t) => t !== 'yourLick') });
+  let page = await openOn(context, site);
+  assert.equal(await lickRow(page), 'Extra, your lick / Early Bird / Hear it first');
+  await button(page, 'Carry on').click();
+  await heading(page, 'Your lick').waitFor();
+  await settle(page);
+  // Reading it is not enough: backing out leaves it for next time.
+  await button(page, 'Back').click();
+  await button(page, 'Carry on').click();
+  await heading(page, 'Your lick').waitFor();
+  await settle(page);
+  await button(page, 'Show me the lick').click();
+  assert.equal(await lickTitle(page), 'Hear it');
+  // Nothing starts without a tap.
+  await page.waitForTimeout(1500);
+  assert.equal(await page.locator('.playing').count(), 0);
+  await page.getByText('Start: low 6 at A string, fret 2, index finger.').waitFor();
+  await playLickNow(page);
+  // Each note lights on the neck and on its count.
+  await lickReaches(page, 6, 1);
+  assert.equal(await page.locator('.neck').count(), 1);
+  assert.equal((await saved(page)).licks.goCount, 0, 'listening saves nothing until Learn it');
+  await button(page, 'Stop').click();
+  assert.equal(await lickTitle(page), 'That was the lick');
+  await settle(page);
+  await button(page, 'Learn it').click();
+  assert.equal(await lickTitle(page), 'Learn bar 1');
+  // Tap a note to see where it goes.
+  await page.getByRole('button', { name: '& of 2, note 1, A string, fret 5, pinky finger' }).click();
+  await page.locator('.where', { hasText: 'note 1 A string, fret 5, pinky finger.' }).waitFor();
+  await settle(page);
+  await button(page, 'Faster').click();
+  await playLickNow(page);
+  // It goes round until the player says so.
+  for (const slot of [10, 3, 10, 3]) await lickReaches(page, slot);
+  await button(page, 'Got it').click();
+  await page.waitForFunction(() => document.querySelector('.say h1')?.textContent === 'Learn bar 2');
+  await playLickNow(page);
+  await lickReaches(page, 7);
+  await button(page, 'Got it').click();
+  await page.waitForFunction(() => document.querySelector('.say h1')?.textContent === 'Play it with the bass');
+  await text(page, "That's every bar. Now join them up.").waitFor();
+  assert.equal((await saved(page)).licks.each.earlyBird.loopTempo, 70);
+  await playLickNow(page);
+  // Stop saves nothing, and goes back to where it was.
+  await lickReaches(page, 6, 1);
+  await button(page, 'Stop').click();
+  assert.equal(await lickTitle(page), 'Play it with the bass');
+  await playLickNow(page);
+  await answer(page, 'Clean');
+  await text(page, 'Best 60 BPM').waitFor();
+  await heading(page, '70 BPM').waitFor();
+  await page.close();
+  page = await openOn(context, site);
+  assert.equal(await lickRow(page), 'Extra, your lick / Early Bird / With the bass, 70 BPM');
+  await button(page, 'Carry on').click();
+  assert.equal(await lickTitle(page), 'Play it with the bass');
+  assert.match(await page.locator('.go .orange').innerText(), /70 BPM/);
+  // The rest of the player's results are as they were.
+  const { licks: _, explained, ...rest } = await saved(page);
+  const { licks: __, explained: ___, ...before } = JSON.parse(JSON.stringify(p));
+  assert.deepEqual(rest, { ...before, practice: rest.practice });
+  assert.ok(explained.includes('yourLick'));
+  return context;
+});
+
+test('any step opens in any order, and the row of steps says what is done', async (site, browser) => {
+  const context = await seasoned(browser, site.url, {}, withLick('earlyBird', { step: 1, bars: [0] })(songsDone()));
+  const page = await openOn(context, site);
+  await button(page, 'Carry on').click();
+  assert.equal(await lickTitle(page), 'Learn bar 2');
+  await settle(page);
+  for (const [name, title] of [['Drums only', 'Drums only'], ['Hear it, done', 'Hear it'], ['With the bass', 'Play it with the bass'], ['Learn bar 1, done', 'Learn bar 1']]) {
+    await button(page, name).click();
+    assert.equal(await lickTitle(page), title);
+    await settle(page);
+  }
+  await button(page, 'Today').click();
+  assert.equal(await lickRow(page), 'Extra, your lick / Early Bird / Learn bar 2 of 2');
+  return context;
+});
+
+test('drums only on two days makes a lick yours, and nothing takes it away', async (site, browser) => {
+  const context = await seasoned(browser, site.url, { speed: FAST }, withLick('earlyBird', AT_DRUMS)(songsDone()));
+  let page = await openOn(context, site);
+  await button(page, 'Carry on').click();
+  // The rhythm shows. The numbers, strings and fingers don't.
+  assert.equal(await page.locator('.neck').count(), 0);
+  assert.equal(await page.locator('.bar-map').first().getAttribute('aria-label').then((label) => /low 6|note 1\b/.test(label)), false);
+  await settle(page);
+  await page.getByRole('button', { name: /^Show the notes/ }).click();
+  await playLickNow(page);
+  await answer(page, 'Clean');
+  await text(page, 'Now hide them.').waitFor();
+  await button(page, 'Next go').click();
+  await playLickNow(page);
+  await answer(page, 'Clean');
+  await text(page, '1 of 2 days').waitFor();
+  await text(page, 'Done for today.').waitFor();
+  await button(page, 'Back to Today').click();
+  assert.equal(await lickRow(page), 'Done / Early Bird / Drums only, 1 of 2 days');
+  await button(page, 'Go again').waitFor();
+  await page.close();
+
+  const tomorrow = addDays(today, 1);
+  await writeOver(context, site, (p) => songsDone(tomorrow, p));
+  page = await openOn(context, site, tomorrow);
+  await playLick(page);
+  await answer(page, 'Clean');
+  assert.equal(await page.locator('.won h1').innerText(), 'Early Bird\nis yours.');
+  await text(page, '1 of 10 licks is yours.').waitFor();
+  await heading(page, 'Side Door').waitFor();
+  // Changing the answer takes it away, and brings it back.
+  await button(page, 'Change result').click();
+  await answer(page, 'Nearly');
+  await heading(page, 'Nearly.').waitFor();
+  await button(page, 'Change result').click();
+  await answer(page, 'Clean');
+  await page.locator('.won').waitFor();
+  await button(page, 'Back to Today').click();
+  await button(page, 'Progress').click();
+  await page.getByRole('button', { name: 'Early Bird. Yours', exact: true }).click();
+  await heading(page, 'Early Bird').waitFor();
+  // Another key, for this visit only.
+  await button(page, 'One key higher').click();
+  await text(page, 'Key of E flat').waitFor();
+  await button(page, 'Play it').click();
+  await page.getByText('Key of E flat · Sits on the 6').waitFor();
+  await playLickNow(page);
+  await answer(page, 'Not yet');
+  await text(page, 'Still yours').waitFor();
+  await button(page, 'Back to Progress').click();
+  await heading(page, 'Early Bird').waitFor();
+  await text(page, 'Key of E flat').waitFor();
+  const { licks: after } = await saved(page);
+  assert.deepEqual(after.each.earlyBird.cleanDays, [today, tomorrow]);
+  await button(page, 'Progress').click();
+  await button(page, 'Today').click();
+  assert.equal(await todaysKey(page), 'D');
+  return context;
+});
+
+/** Changes what is saved, with no page of the app open. */
+async function writeOver(context, site, change) {
+  // The app itself, as the saved copy of it answers for every address by now.
+  const page = await context.newPage();
+  await page.goto(site.url);
+  await page.locator('.today').waitFor();
+  await writeRecord(page, toSaved(JSON.parse(JSON.stringify(change(await saved(page))))));
+  await page.close();
+}
+
+test('changing the lick, from Today and past the end of the screen', async (site, browser) => {
+  const context = await seasoned(browser, site.url, {}, withLick('earlyBird', AT_BASS)(settled()));
+  const page = await openOn(context, site);
+  await button(page, 'Change lick').click();
+  assert.equal(await page.locator('.shape-row').count(), 10);
+  await page.getByRole('button', { name: /^Hallway\. Gospel\. The hardest/ }).click();
+  assert.equal(await lickRow(page), 'Last, new lick / Hallway / Hear it first');
+  await button(page, 'Change lick').click();
+  // It opens where the lick on now can be seen, with Back still in reach.
+  const seen = await page.locator('[data-now]').boundingBox();
+  assert.ok(seen.y > 100 && seen.y + seen.height <= IPHONE.height, `Hallway is at ${seen.y}`);
+  await page.getByRole('button', { name: /^Early Bird\. Pushed funk\. Bass, 60 BPM/ }).click();
+  assert.equal(await lickRow(page), 'Last, your lick / Early Bird / With the bass, 60 BPM');
+  return context;
+});
+
+/** The fingers named above the neck, from the lowest fret. */
+const fingers = (page) =>
+  page.locator('.neck svg').evaluate((svg) => [...svg.querySelectorAll('text')].map((e) => e.textContent).filter((word) => /^(index|middle|ring|pinky)$/.test(word)));
+
+test('each bar of a lick names its own fingers, and the neck keeps its size through the count-in', async (site, browser) => {
+  const context = await seasoned(browser, site.url, {}, chooseLick(c, songsDone(), today, 'hallway'));
+  const page = await openOn(context, site);
+  await button(page, 'Progress').click();
+  await button(page, 'See all ten licks').click();
+  await page.getByRole('button', { name: /^Hallway/ }).click();
+  const named = [];
+  for (const bar of ['Bar 1', 'Bar 2', 'Bar 3', 'Bar 4']) {
+    await button(page, bar).click();
+    named.push((await fingers(page)).join(' '));
+  }
+  // The neck is frets 2 to 7, and the hand is on 4 to 7, then 2 to 5, then 2 to 7.
+  assert.match(named[0], /index middle ring pinky$/);
+  assert.match(named[1], /^index ring pinky/);
+  assert.equal(named[2], named[1]);
+  await button(page, 'Progress').click();
+  await button(page, 'Progress').first().click();
+  await button(page, 'Today').click();
+  await button(page, 'Carry on').click();
+  await text(page, 'Just listen. All four bars, twice through.').waitFor();
+  await settle(page);
+  await button(page, 'Learn bar 4').click();
+  await page.getByText('Move up two frets in the gap. Move back two frets to go round again.').waitFor();
+  await settle(page);
+  await button(page, 'With the bass').click();
+  await playLickNow(page);
+  const neck = () => page.locator('.neck').boundingBox();
+  const waiting = await neck();
+  await page.locator('.count.big .on').first().waitFor();
+  assert.deepEqual(await neck(), waiting);
+  await lickReaches(page, 2, 1);
+  assert.deepEqual(await neck(), waiting);
+  return context;
+});
+
+test('a stalled lick: stay, or swap', async (site, browser) => {
+  const stuck = withLick('earlyBird', { ...AT_BASS, run: { day: ago(1), quietDays: 5, moved: false } })(settled());
+  const context = await seasoned(browser, site.url, {}, stuck);
+  let page = await openOn(context, site);
+  const asks = () => page.getByText('Early Bird: no progress for a few days. Try another lick for a bit?');
+  await asks().waitFor();
+  await button(page, 'Try Side Door').click();
+  assert.equal(await lickRow(page), 'Last, new lick / Side Door / Hear it first');
+  assert.deepEqual((await saved(page)).licks.waiting, ['earlyBird']);
+  await page.close();
+  await writeOver(context, site, () => stuck);
+  page = await openOn(context, site);
+  await asks().waitFor();
+  await button(page, 'Stay with this one').click();
+  await button(page, 'Change lick').waitFor();
+  await page.reload();
+  await button(page, 'Change lick').waitFor();
+  assert.equal(await lickRow(page), 'Last, your lick / Early Bird / With the bass, 60 BPM');
+  return context;
+});
+
+test('three minutes of playing offers Done for today, and Keep going carries on', async (site, browser) => {
+  const context = await seasoned(browser, site.url, { speed: FAST }, withLick('earlyBird', AT_BASS)(songsDone()));
+  const page = await openOn(context, site);
+  await playLick(page);
+  let goes = 1;
+  for (; goes < 9; goes++) {
+    await answer(page, 'Nearly');
+    await page.locator('.saved').waitFor();
+    if (await text(page, "That's three minutes.").count()) break;
+    await button(page, 'Next go').click();
+    await playLickNow(page);
+  }
+  // Eight bars and a count-in, slower each second time: 36, 36, 43, 43 seconds.
+  assert.equal(goes, 4);
+  assert.equal(await page.locator('.foot > .btn').textContent(), 'Done for today');
+  await button(page, 'Keep going').click();
+  await playLickNow(page);
+  await answer(page, 'Nearly');
+  await button(page, 'Next go').waitFor();
+  await button(page, 'Done for today').click();
+  assert.match(await lickRow(page), /^Done \/ Early Bird \/ With the bass/);
+  return context;
+});
+
+test('a call during a lick stops it, and it waits for a tap', async (site, browser) => {
+  const context = await seasoned(browser, site.url, { speed: 2 }, withLick('earlyBird', AT_BASS)(songsDone()));
+  const page = await openOn(context, site);
+  await playLick(page);
+  await lickReaches(page, 3, 1);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.locator('.playing').waitFor({ state: 'detached' });
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForTimeout(1000);
+  assert.equal(await page.locator('.playing').count(), 0);
+  assert.equal(await lickTitle(page), 'Play it with the bass');
+  await playLickNow(page);
+  await lickReaches(page, 6, 1);
+  return context;
+});
+
+test('licks play in flight mode, from a cold open, recordings and all', async (site, browser) => {
+  const context = await seasoned(browser, site.url, { speed: 4 }, songsDone());
+  const first = await context.newPage();
+  await first.goto(site.url);
+  await first.evaluate(() => navigator.serviceWorker.ready);
+  await first.close();
+  site.up = false;
+  await context.setOffline(true);
+  const page = await context.newPage();
+  // Counts the sounds that come from the recordings: they are the only buffer longer than ten seconds.
+  await page.addInitScript(() => {
+    window.recorded = 0;
+    const { start } = AudioBufferSourceNode.prototype;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.buffer?.duration > 10) window.recorded++;
+      return start.apply(this, args);
+    };
+  });
+  await page.goto(site.url);
+  await button(page, 'Carry on').click();
+  assert.equal(await lickTitle(page), 'Hear it');
+  await page.locator('.go .orange').waitFor();
+  assert.equal(await page.getByText("The sound didn't load.").count(), 0);
+  await playLickNow(page);
+  await lickReaches(page, 7, 2);
+  assert.ok((await page.evaluate(() => window.recorded)) > 20);
+  await button(page, 'Stop').click();
+  await settle(page);
+  await button(page, 'Learn it').click();
+  await settle(page);
+  await button(page, 'With the bass').click();
+  await playLickNow(page);
+  await answer(page, 'Clean');
+  await text(page, 'Best 60 BPM').waitFor();
+  assert.equal((await saved(page)).licks.each.earlyBird.bestBass, 60);
+  return context;
+});
+
+test('recordings that do not load say so, and can be tried again', async (site, browser) => {
+  const context = await seasoned(browser, site.url, { serviceWorkers: 'block' }, songsDone());
+  const page = await openOn(context, site);
+  let broken = true;
+  await page.route('**/kit-*.mp3', async (route) => {
+    if (broken) return route.abort();
+    await new Promise((r) => setTimeout(r, 900));
+    return route.continue();
+  });
+  await button(page, 'Carry on').click();
+  await page.getByText("The sound didn't load. Check you're online, then try again.").waitFor();
+  broken = false;
+  await settle(page);
+  await button(page, 'Try again').click();
+  await page.locator('.wait', { hasText: 'Loading the sound' }).waitFor();
+  await playLickNow(page);
+  await page.locator('.playing').waitFor();
+  context.errors.length = 0; // The one that was refused.
+  return context;
+});
+
+test('every lick fits every phone, still and moving, in its longest key', async (site, browser) => {
+  const contexts = [];
+  const check = async (size) => {
+    const context = await seasoned(browser, site.url, { viewport: size, reducedMotion: 'reduce', serviceWorkers: 'block' });
+    contexts.push(context);
+    const page = await context.newPage();
+    for (const { id, name, bars } of licks) {
+      const p = chooseLick(c, withLick(id, { ...AT_DRUMS, bars: bars.map((_, i) => i), key: 'G' })(playDay(chooseKey(c, settled(), today, 'Gb'), today, () => 'nearly')[0]), today, id);
+      await page.goto(`${site.url}icons/icon.svg`);
+      await writeRecord(page, toSaved(p));
+      await page.goto(site.url);
+      await ready(page);
+      const fits = async (what) => {
+        const { over, broken } = await page.evaluate(() => {
+          const s = document.querySelector('.screen');
+          return {
+            over: [s.scrollHeight - s.clientHeight, s.scrollWidth - s.clientWidth],
+            broken: [...s.querySelectorAll('svg:not(svg svg), button')].filter((e) => {
+              const { width, height, left, right } = e.getBoundingClientRect();
+              return width < 10 || height < 10 || left < 0 || right > innerWidth;
+            }).map((e) => e.outerHTML.slice(0, 90)),
+          };
+        });
+        assert.deepEqual(over, [0, 0], `${name}, ${what} at ${size.width} x ${size.height}`);
+        assert.deepEqual(broken, [], `${name}, ${what}`);
+      };
+      await fits('Today');
+      await button(page, 'Carry on').click();
+      await page.locator('.go').waitFor();
+      await settle(page);
+      await fits('drums');
+      await page.getByRole('button', { name: /^Show the notes/ }).click();
+      await fits('drums, notes showing');
+      await button(page, 'Hear it, done').click();
+      await fits('hear');
+      await page.locator('.lick-steps button', { hasText: 'Bass' }).click();
+      await fits('bass');
+      for (let bar = 0; bar < bars.length; bar++) {
+        await button(page, `Learn bar ${bar + 1}, done`).click();
+        const notes = page.locator('.bar-map button');
+        for (let i = 0; i < (await notes.count()); i++) {
+          await notes.nth(i).click();
+          await fits(`bar ${bar + 1}, note ${i + 1}`);
+          assert.ok((await page.locator('.neck').boundingBox()).height >= 100, `${name}, bar ${bar + 1}: the neck can be read`);
+        }
+      }
+      for (const step of [`Learn bar ${bars.length}, done`, 'With the bass, done', 'Drums only']) {
+        if (!(await page.locator('.lick-steps [aria-current]').getAttribute('aria-label')).startsWith(step)) await button(page, step).click();
+        await playLickNow(page);
+        await page.locator('.playing').waitFor();
+        await fits(`${step}, moving`);
+        await settle(page);
+        await button(page, 'Stop').click();
+      }
+    }
+  };
+  await Promise.all([IPHONE, MINI_IPHONE, SMALL_IPHONE].map(check));
+  return { errors: contexts.flatMap((context) => context.errors) };
+});
+
+// Part of a name, or a few with | between them.
 const only = process.argv[2];
-const waiting = tests.filter((t) => !only || t.name.includes(only));
+const waiting = tests.filter((t) => !only || only.split('|').some((part) => t.name.includes(part)));
 let failed = 0;
 
 /** Takes flows from the list until it is empty. Each worker has its own browser, and each flow its own site. */

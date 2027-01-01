@@ -1,3 +1,4 @@
+import { licks as allLicks } from '../data/licks.ts';
 import type { Curriculum } from '../data/types.ts';
 import { localDate, type Progress } from '../progress/types.ts';
 import { readSaved, toSaved, UnreadableError } from './schema.ts';
@@ -28,11 +29,11 @@ export function readBackup(c: Curriculum, text: string): Backup {
   return { savedAt: at, progress };
 }
 
-/** Every shape and key must be one the app can open. */
+/** Every shape, key and lick must be one the app can open. */
 function checkNames(c: Curriculum, p: Progress): void {
   const known = (all: readonly { id: string }[], used: (string | null | undefined)[]) =>
     used.every((id) => id == null || all.some((one) => one.id === id));
-  const { practice, run, last } = p;
+  const { practice, run, last, licks } = p;
   const shapes = Object.values(p.shapes);
   const goBox = last?.go.box.split(':');
   const shapesUsed = [
@@ -50,8 +51,22 @@ function checkNames(c: Curriculum, p: Progress): void {
     ...shapes.flatMap((shape) => Object.values(shape.exercises).flatMap((e) => e.cleanKeys.map((clean) => clean.key))),
     ...[practice, last?.before.practice].flatMap((one) => [one?.key, ...(one?.goes ?? []).map((go) => go.key)]),
     goBox?.[1],
+    ...[...Object.values(licks.each), licks.last?.go, licks.last?.before.lick].map((lick) => lick?.key),
   ];
-  if (!known(c.shapes, shapesUsed) || !known(c.keys, keysUsed)) throw new UnreadableError('invalid', 'Unknown shape or key');
+  const licksUsed = [
+    ...Object.keys(licks.each),
+    ...licks.waiting,
+    licks.chosen,
+    licks.today?.lick,
+    licks.last?.go.lick,
+    licks.last?.before.today?.lick,
+  ];
+  const barsFit = Object.entries(licks.each).every(([id, { step, bars }]) => {
+    const count = allLicks.find((lick) => lick.id === id)?.bars.length ?? 0;
+    return [step, ...bars].every((bar) => typeof bar !== 'number' || bar < count);
+  });
+  if (!known(c.shapes, shapesUsed) || !known(c.keys, keysUsed) || !known(allLicks, licksUsed) || !barsFit)
+    throw new UnreadableError('invalid', 'Unknown shape, key or lick');
 }
 
 /** Opens the share sheet, or downloads the file where there isn't one. Call straight from a tap. */

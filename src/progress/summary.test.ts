@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { curriculum as c } from '../data/curriculum.ts';
 import type { ExerciseId, KeyId, ShapeId } from '../data/types.ts';
+import { todaysLick } from './licks.ts';
 import { DAY, day, goIn, playDay, playNext, settled, withMastered } from './play.testing.ts';
 import { chooseKey, chooseShape } from './practice.ts';
 import { explain, setShowing, undoResult } from './rules.ts';
@@ -13,6 +14,8 @@ const play = (p: Progress, turn: Turn = {}) => {
   return goIn(p, shape, key, exercise, date, more);
 };
 /** The words after the last go. */
+/** The day's lick is over too, so what follows is the next practice. */
+const lickDone = (p: Progress, date: string): Progress => ({ ...p, licks: { ...p.licks, today: { ...todaysLick(c, p, date), done: true } } });
 const saved = (after: Progress) => summarise(c, undoResult(c, after), after, after.last!.go);
 const say = (p: Progress, turn?: Turn) => saved(play(p, turn));
 /** Clean keys in the Minor scale, one a day, before today. */
@@ -201,9 +204,12 @@ describe('the next tile', () => {
   it('says the shape is showing before a first ever go, whatever its setting', () => {
     expect(goes(explain(noProgress(), 'anyStart'), 1).lines).toEqual(['Major scale, key of G. 60 BPM. Shape showing.']);
   });
+  it('the lick, once the first three sections are over', () => {
+    expect(goes(atStart(settled()), 8)).toEqual({ label: 'Next, your lick', title: 'Early Bird', lines: ['Hear it first.'], hidesShape: false });
+  });
   it('practice over', () => {
-    expect(goes(atStart(settled()), 8)).toEqual({ label: '', title: 'Done for today.', lines: ['8 goes. Key of D.'], hidesShape: false });
-    const visit = atStart(chooseShape(c, withMastered(settled(), 'majorFromTwo'), DAY, 'majorFromTwo'));
+    expect(goes(lickDone(atStart(settled()), DAY), 8)).toEqual({ label: '', title: 'Done for today.', lines: ['8 goes. Key of D.'], hidesShape: false });
+    const visit = lickDone(atStart(chooseShape(c, withMastered(settled(), 'majorFromTwo'), DAY, 'majorFromTwo')), DAY);
     expect(goes(visit, 7).lines).toEqual(['Major from the 2 is still yours.']);
   });
 });
@@ -219,7 +225,7 @@ describe('the big moments', () => {
     let now = p;
     do now = playNext(now, date, () => 'clean');
     while (saved(now).won === null || now.last!.go.box.split(':')[0] !== shape);
-    return saved(now);
+    return saved(lickDone(now, date));
   };
 
   it('a shape mastered at the end of a practice', () => {

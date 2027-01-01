@@ -1,0 +1,471 @@
+/* The lick section. Sizes are from docs/design/licks.md. Shared parts are in styles.css. */
+
+/* A bar as a map. Each picture has a width of its own, or Safari stretches it. */
+.bar-map {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  width: 100%;
+}
+.bar-map > div {
+  position: relative;
+  width: 100%;
+}
+.bar-map svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* A note's button is its whole cell, from the count to the bottom of the row. */
+.bar-map button {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.ct {
+  font-family: var(--text);
+  font-weight: 600;
+  text-anchor: middle;
+  fill: var(--cream);
+  opacity: 0.72;
+}
+.ct.hit {
+  font-weight: 850;
+  opacity: 1;
+}
+.ct.lit {
+  fill: var(--green);
+  opacity: 1;
+}
+.ct.from-left {
+  text-anchor: start;
+}
+
+/* The still screen */
+.lick .how-top span {
+  display: grid;
+  justify-items: end;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.lick .how-top b {
+  font-size: 17px;
+  font-weight: 800;
+}
+.lick-steps {
+  display: flex;
+  gap: 4px;
+}
+.lick-steps button {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  box-shadow: inset 0 0 0 2px var(--fret);
+}
+.lick-steps .did {
+  padding-bottom: 12px;
+  background: var(--moss);
+  box-shadow: none;
+}
+.lick-steps svg {
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  width: 16px;
+  height: 11px;
+  margin-left: -8px;
+}
+.lick-steps .at {
+  background: var(--cream);
+  color: var(--green);
+  box-shadow: none;
+}
+.say h1 {
+  font-size: 30px;
+}
+.say .p {
+  margin-top: 3px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.say b {
+  font-weight: 800;
+}
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  width: 100%;
+}
+.page p {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 6px 3px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.lick .where {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
+}
+.lick .where b {
+  margin-right: 4px;
+  font: 700 20px/1 var(--display);
+}
+.lick .neck {
+  min-height: 120px;
+}
+.settling {
+  display: grid;
+  gap: 10px;
+}
+.go {
+  display: grid;
+  grid-template-columns: 86px 1fr 86px;
+  gap: 8px;
+}
+.go .btn.cream {
+  border-radius: 20px;
+  font-size: 19px;
+}
+.go .orange {
+  gap: 12px;
+  font-size: 30px;
+  text-align: left;
+}
+.go .orange svg {
+  width: 26px;
+  height: 30px;
+}
+.go small {
+  display: block;
+  font: 650 17px/1.1 var(--text);
+}
+.go.two {
+  grid-template-columns: 1.5fr 1fr;
+}
+.go.two .btn.cream {
+  font-size: 24px;
+}
+.btn.no-sound,
+.go .no-sound {
+  padding: 0 10px;
+  font-size: 21px;
+  text-align: center;
+}
+.btn.wait {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  background: var(--ink);
+  color: var(--cream);
+  box-shadow: inset 0 0 0 3px var(--fret);
+  font-size: 26px;
+}
+.btn.wait i {
+  width: 180px;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--fret);
+}
+.btn.wait u {
+  display: block;
+  height: 100%;
+  background: var(--cream);
+}
+/* For VoiceOver only. */
+.unseen {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+/* Playing */
+.cue {
+  font-size: 26px;
+  line-height: 1.1;
+  text-align: center;
+}
+.playing .bar-map {
+  gap: 3px;
+}
+.playing .page > div {
+  padding: 5px 6px 6px;
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 2px var(--moss);
+}
+.playing .page p {
+  margin: 0 4px 3px;
+}
+.playing .page .current {
+  box-shadow: inset 0 0 0 3.5px var(--cream);
+}
+.pair.big .btn {
+  font-size: 28px;
+}
+.lick-count {
+  display: grid;
+  gap: 6px;
+}
+/* The count, over the space its bar will take. */
+.count-here {
+  display: grid;
+  align-items: center;
+}
+.count-here > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.count-here > :last-child {
+  visibility: hidden;
+}
+.now.hid.lick-chords {
+  grid-template: 1fr / 1.5fr 1fr;
+}
+.now.lick-chords .sq-next {
+  padding: 40px 8px 8px;
+}
+
+/* Your lick, the first time */
+.steps-to-play .lead {
+  margin-top: 6px;
+  font-weight: 700;
+}
+.reading {
+  padding: 14px 18px;
+}
+.reading h2 {
+  font-size: 24px;
+}
+.reading svg {
+  width: 100%;
+  max-width: 300px;
+  height: auto;
+  margin: 8px auto;
+}
+.reading p {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+/* Pick or fingers */
+.steps-to-play .either {
+  margin-top: 8px;
+  font-weight: 700;
+}
+/* With the choices above it, there is less room. */
+/* On its side, a phone leaves a little less again. */
+.picked .steps-to-play li {
+  padding: 1px 0;
+  line-height: 1.2;
+}
+.picked .steps-to-play {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+.picked .reading {
+  padding-top: 9px;
+  padding-bottom: 9px;
+}
+@container (max-height: 830px) {
+  .picked .reading svg {
+    max-width: 200px;
+    margin: 4px auto;
+  }
+  .picked .steps-to-play ol {
+    gap: 4px;
+  }
+  .picked .steps-to-play .either,
+  .picked .steps-to-play .lead {
+    margin-top: 4px;
+    line-height: 1.2;
+  }
+}
+/* Four choices take two rows, so what is under them closes up a little. */
+.pick {
+  grid-template-columns: repeat(2, 1fr);
+}
+@container (max-height: 830px) {
+  .pick {
+    gap: 6px;
+  }
+  .pick button {
+    height: 44px;
+  }
+  .pick ~ .tile {
+    padding-top: 9px;
+    padding-bottom: 9px;
+  }
+}
+
+/* Results */
+.lick-result .top b {
+  font-size: 17px;
+  font-weight: 700;
+}
+.rate.tall {
+  flex: 1 1 0 !important;
+  min-height: 116px;
+  max-height: 190px;
+}
+.rate.tall span {
+  font-size: 18px;
+  font-weight: 600;
+}
+.rate.tall b {
+  font-size: 32px;
+}
+.key-marks.days {
+  grid-template-columns: 1fr 1fr;
+}
+.lit-bar {
+  width: 100%;
+}
+.won header p {
+  white-space: nowrap;
+}
+.lick-count-line {
+  font-size: 20px;
+  font-weight: 650;
+  text-align: center;
+}
+
+/* Change lick */
+.change-lick .fixed {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: -4px;
+  padding: 6px 0;
+  background: var(--cream);
+}
+.change-lick .back {
+  flex: none;
+}
+.change-lick .fixed .h1 {
+  font-size: 34px;
+}
+
+.change-lick .list .shape-row {
+  min-height: 84px;
+}
+
+/* One lick */
+.one-shape.one-lick .neck {
+  height: 172px;
+}
+.still-bars {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px;
+  background: var(--deep);
+  color: var(--cream);
+}
+.bar-pick {
+  display: grid;
+  grid-auto-flow: column;
+  gap: 8px;
+}
+.bar-pick button {
+  height: 44px;
+  border-radius: 12px;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 2px var(--cream);
+}
+.bar-pick [aria-pressed='true'] {
+  background: var(--cream);
+  color: var(--green);
+}
+.best {
+  font-weight: 650;
+  text-align: center;
+}
+.btn.outlined {
+  color: var(--green);
+  box-shadow: inset 0 0 0 3px var(--green);
+}
+
+@container (max-height: 780px) {
+  .lick {
+    gap: 8px;
+  }
+  .say h1 {
+    font-size: 26px;
+  }
+  .say .p,
+  .lick .where {
+    font-size: 16px;
+  }
+  .bar-map {
+    gap: 3px;
+  }
+  .rate.tall {
+    min-height: 96px;
+  }
+  .lick-count-line {
+    font-size: 18px;
+  }
+  .one-shape.one-lick .neck {
+    height: 150px;
+  }
+}
+@container (max-height: 660px) {
+  .reading {
+    padding: 9px 16px;
+  }
+  .reading svg {
+    max-width: 230px;
+    margin: 4px auto;
+  }
+  .picked .reading svg {
+    max-width: 175px;
+  }
+  .reading p {
+    font-size: 16px;
+    line-height: 1.2;
+  }
+  .reading h2 {
+    font-size: 20px;
+  }
+  .lick-count-line {
+    display: none;
+  }
+  .one-lick .heading .p {
+    font-size: 16px;
+  }
+  .change-lick .list .shape-row {
+    min-height: 72px;
+  }
+  .blank .bar-map {
+    gap: 2px;
+  }
+  .lick .time-left {
+    display: none;
+  }
+  .lick .lick-count .time-left,
+  .lick:not(:has(.neck)) .time-left {
+    display: block;
+  }
+}
+
+/* Today is full, so a message there keeps to one line. */
+main:has(> .today) .note {
+  font-size: 16px;
+}

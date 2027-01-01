@@ -7,6 +7,7 @@ import { comingUp } from '../progress/practice.ts';
 import { nextPattern } from '../progress/rules.ts';
 import { localDate, type Progress } from '../progress/types.ts';
 import { BackSign } from './art.tsx';
+import { SampleBar } from './BarMap.tsx';
 import { Dot, Neck } from './Neck.tsx';
 import { barOf, Count, COUNT, NoteTiles, SongTiles } from './Practice.tsx';
 import { useDemo } from './useDemo.ts';
@@ -50,8 +51,10 @@ export function FirstTime({ session, controls, progress }: FirstTimeProps) {
 export function ReadAgain({ progress, go, onClose }: { progress: Progress; go: Go | null; onClose(): void }) {
   // Worked out once, so nothing moves if the day changes while it is open.
   const [{ box, exercise: first }] = useState(() => go ?? comingUp(curriculum, progress, localDate()));
-  const [exercise, setExercise] = useState(first);
+  const [exercise, setExercise] = useState<ExerciseId | 'lick'>(first);
   const [demo, setDemo] = useState(false);
+  if (exercise === 'lick')
+    return <YourLick picked onPick={setExercise} onBack={onClose} done={go ? 'Back to Paused' : 'Back to Today'} onDone={onClose} />;
   if (!demo) return <Words exercise={exercise} app onPick={setExercise} onBack={onClose} onShow={() => setDemo(true)} />;
   return (
     <Demo
@@ -79,7 +82,7 @@ interface WordsProps {
   exercise: ExerciseId;
   /** Say what the app is and how a day goes, too. */
   app: boolean;
-  onPick?(exercise: ExerciseId): void;
+  onPick?(exercise: ExerciseId | 'lick'): void;
   onBack(): void;
   onShow(): void;
 }
@@ -90,15 +93,7 @@ function Words({ exercise, app, onPick, onBack, onShow }: WordsProps) {
   return (
     <main className="screen dark how" onClickCapture={settled}>
       <Top title="How this works" onBack={onBack} />
-      {onPick && (
-        <div className="pick" role="group" aria-label="Exercise">
-          {curriculum.exercises.map((e) => (
-            <button key={e.id} aria-pressed={e.id === exercise} onClick={() => onPick(e.id)}>
-              {e.name}
-            </button>
-          ))}
-        </div>
-      )}
+      {onPick && <Choices on={exercise} onPick={onPick} />}
       {app && (
         <section className="tile cream-tile about-app">
           <p>{curriculum.howThisWorks.app}</p>
@@ -119,6 +114,58 @@ function Words({ exercise, app, onPick, onBack, onShow }: WordsProps) {
       <div className="grow" />
       <button className="btn orange" onClick={onShow}>
         Show me
+      </button>
+    </main>
+  );
+}
+
+const Choices = ({ on, onPick }: { on: ExerciseId | 'lick'; onPick(exercise: ExerciseId | 'lick'): void }) => (
+  <div className="pick" role="group" aria-label="Exercise">
+    {[...curriculum.exercises, { id: 'lick' as const, name: 'Your lick' }].map(({ id, name }) => (
+      <button key={id} aria-pressed={id === on} onClick={() => onPick(id)}>
+        {name}
+      </button>
+    ))}
+  </div>
+);
+
+interface YourLickProps {
+  /** Opened from a button, beside the exercises. */
+  picked?: true;
+  onPick?(exercise: ExerciseId | 'lick'): void;
+  onBack(): void;
+  done: string;
+  onDone(): void;
+}
+
+/** Before the first ever lick, and in How this works. */
+export function YourLick({ picked, onPick, onBack, done, onDone }: YourLickProps) {
+  const settled = useSettled();
+  return (
+    <main className={`screen dark how your-lick ${picked ? 'picked' : ''}`} onClickCapture={settled}>
+      <Top title="How this works" onBack={onBack} />
+      {onPick && <Choices on="lick" onPick={onPick} />}
+      <section className="tile purple steps-to-play">
+        <h1 className="d">Your lick</h1>
+        <p className="p lead">A lick is a short line worth showing off. Take as many days as you like.</p>
+        <ol>
+          {['Hear it.', 'Learn one bar at a time, slowly.', 'Play it all with the bass.', 'Play it with drums only.'].map((step, i) => (
+            <li key={step}>
+              <b>{i + 1}.</b>
+              {step}
+            </li>
+          ))}
+        </ol>
+        <p className="p either">Pick or fingers, your choice.</p>
+      </section>
+      <section className="tile cream-tile reading">
+        <h2 className="d">Reading a bar</h2>
+        <SampleBar />
+        <p>Play each circle on the count above it. A tail means hold it. Leave the dim counts empty. White is now, purple is next.</p>
+      </section>
+      <div className="grow" />
+      <button className="btn orange" onClick={onDone}>
+        {done}
       </button>
     </main>
   );

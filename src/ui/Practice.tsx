@@ -111,7 +111,7 @@ function GetSet({ session, controls, at }: { session: Session; controls: Session
 }
 
 /** Fills while Get set waits, so the count-in is no surprise. */
-function WaitBar({ wait }: { wait: number }) {
+export function WaitBar({ wait }: { wait: number }) {
   const bar = useRef<HTMLElement>(null);
   const calm = useReduceMotion();
   useEffect(() => {
@@ -119,7 +119,8 @@ function WaitBar({ wait }: { wait: number }) {
     const look = () => {
       const gone = beat.waited();
       // With Reduce Motion on, one step a second.
-      bar.current!.style.width = `${(calm ? Math.floor(gone * wait) / wait : gone) * 100}%`;
+      // It can leave the screen a frame before this stops.
+      if (bar.current) bar.current.style.width = `${(calm ? Math.floor(gone * wait) / wait : gone) * 100}%`;
       frame = requestAnimationFrame(look);
     };
     frame = requestAnimationFrame(look);

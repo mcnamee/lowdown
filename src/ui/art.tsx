@@ -67,6 +67,17 @@ export const PauseSign = () => (
     <path d="M6 4v24M22 4v24" stroke="var(--green)" strokeWidth="9" strokeLinecap="round" />
   </svg>
 );
+export const StopSign = () => (
+  <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+    <rect x="1" y="1" width="24" height="24" rx="6" fill="var(--green)" />
+  </svg>
+);
+/** Under a step that is done. */
+export const StepTick = () => (
+  <svg width="16" height="11" viewBox="0 0 20 14" aria-hidden="true">
+    <path d="M3 7l5 5 9-10" stroke="currentColor" strokeWidth="4" {...line} />
+  </svg>
+);
 export const BackSign = () => (
   <svg width="14" height="22" viewBox="0 0 14 22" aria-hidden="true">
     <path d="M11 3L3 11l8 8" stroke="var(--green)" strokeWidth="4.5" {...line} />

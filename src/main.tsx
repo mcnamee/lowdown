@@ -4,6 +4,7 @@ import './fonts/fonts.css';
 import { saveForOffline, switchToWaitingUpdate } from './pwa/offline.ts';
 import { App } from './ui/App.tsx';
 import './ui/styles.css';
+import './ui/licks.css';
 import { keepUpright } from './ui/upright.ts';
 
 keepUpright();

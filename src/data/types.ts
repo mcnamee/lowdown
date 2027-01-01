@@ -169,6 +169,10 @@ export interface LickBar {
   chords: readonly { slot: number; chord: string }[];
   drums: LickDrums;
   notes: readonly LickNote[];
+  /** Where the whole hand moves, for before this bar is learnt. */
+  hint?: string;
+  /** On its last note, when going round again moves the hand. */
+  loopHint?: string;
 }
 
 export interface Lick {

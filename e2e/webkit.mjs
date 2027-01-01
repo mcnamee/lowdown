@@ -27,7 +27,7 @@ const names = readdirSync(folder)
 if (names.length === 0) throw new Error(`No snapshots in ${folder}`);
 const read = (name) => JSON.parse(readFileSync(join(folder, `${name}.json`), 'utf8'));
 
-const pageFor = ({ clock, homeBar, html }) => `<!doctype html><html lang="en-AU"><head>${styles}<style>
+const pageFor = ({ clock, homeBar, html }) => `<!doctype html><html lang="en-AU"><head><base href="/lowdown/">${styles}<style>
   :root { --safe-top: ${clock}px; --safe-bottom: ${homeBar}px; --safe-left: 0px; --safe-right: 0px; }
   * { animation: none !important; transition: none !important; }
 </style></head><body><div id="root">${html}</div></body></html>`;

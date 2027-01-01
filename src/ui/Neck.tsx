@@ -10,6 +10,8 @@ export const Dot = memo(function Dot({ label, mode, word = false }: { label: str
   const parts = label.split(' ');
   const number = parts.at(-1)!;
   const twin = parts.length > 1 ? parts[0]! : null;
+  /** "high flat 3" takes three lines. */
+  const middle = parts.length > 2 ? parts[1]! : null;
   const one = number === '1';
   const colour = one ? 'var(--orange)' : 'var(--cream)';
   const radius = one ? 29 : 26;
@@ -34,10 +36,32 @@ export const Dot = memo(function Dot({ label, mode, word = false }: { label: str
         <circle r={radius - (word ? 4.5 : 6)} fill="none" stroke={edge} strokeWidth={word ? 2 : 2.5} />
       )}
       {word && (twin ? write(-14, 8.5, 'note') : write(-12.5, 9.5, 'note'))}
-      {twin && (word ? write(-3.5, 12, twin) : write(-8, 13, twin))}
-      {twin
+      {middle && write(-10.5, 12, twin!)}
+      {middle && write(0.5, 12, middle)}
+      {twin && !middle && (word ? write(-3.5, 12, twin) : write(-8, 13, twin))}
+      {middle
+        ? write(20.5, 25, number)
+        : twin
         ? write(word ? 20.5 : 17, 32, number)
         : write(word ? (one ? 17 : 18) : one ? 11.5 : 14, word ? (one ? 37 : 41) : one ? 33 : 40, number)}
+    </>
+  );
+});
+
+/** A dead note: a touch, with no pitch. */
+export const DeadDot = memo(function DeadDot({ mode }: { mode: DotMode }) {
+  const now = mode === 'now';
+  const next = mode === 'next';
+  return (
+    <>
+      <circle
+        r={17}
+        fill={now ? 'var(--cream)' : next ? 'var(--purple)' : 'var(--ink)'}
+        stroke={now ? 'var(--ink)' : 'var(--cream)'}
+        strokeWidth={next ? 4 : 3}
+        strokeDasharray={mode === 'wait' ? '6 5' : undefined}
+      />
+      <path d="M-6-6L6 6M6-6L-6 6" stroke={now ? 'var(--green)' : 'var(--cream)'} strokeWidth="5" strokeLinecap="round" />
     </>
   );
 });
@@ -78,7 +102,7 @@ export const Chord = ({ number }: { number: string }) => (
   </svg>
 );
 
-const inWords = (p: Position) =>
+export const inWords = (p: Position) =>
   p.finger === 'open'
     ? `${p.label}, open ${p.string} string, no finger`
     : `${p.label}, ${p.string} string, fret ${p.fret}, ${p.finger} finger`;
@@ -95,8 +119,40 @@ interface NeckProps {
   next?: number | null;
 }
 
-/** The fretboard, drawn from the position table to fill its space. Low frets left, E string at the bottom. */
-export function Neck(props: NeckProps) {
+/** One shape on the fretboard, from the position table. */
+export function Neck({ box, show, now = null, next = null }: NeckProps) {
+  const notes = positions(curriculum, box);
+  const { sitsOn } = getShape(curriculum, box);
+  return (
+    <Fretboard
+      name={boxName(curriculum, box)}
+      notes={notes}
+      fingerAt={(fret) => notes.find((n) => n.fret === fret)?.finger}
+      only={sitsOn}
+      show={show}
+      now={now}
+      next={next}
+    />
+  );
+}
+
+interface FretboardProps {
+  name: string;
+  notes: readonly Position[];
+  /** The finger to name over a fret. */
+  fingerAt(fret: number): Position['finger'] | undefined;
+  /** The one note that shows for "rest". */
+  only?: string;
+  show: NeckProps['show'];
+  /** Places in `notes`. */
+  now: number | null;
+  next: number | null;
+  /** The note now is a dead one. */
+  dead?: boolean;
+}
+
+/** The fretboard, drawn to fill its space. Low frets left, E string at the bottom. */
+export function Fretboard(props: FretboardProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   useLayoutEffect(() => {
@@ -114,9 +170,7 @@ export function Neck(props: NeckProps) {
   );
 }
 
-function Drawing({ box, show, now = null, next = null, w, h }: NeckProps & { w: number; h: number }) {
-  const notes = positions(curriculum, box);
-  const { sitsOn } = getShape(curriculum, box);
+function Drawing({ name, notes, fingerAt, only, show, now, next, dead = false, w, h }: FretboardProps & { w: number; h: number }) {
   const frets = notes.map((n) => n.fret);
   const low = Math.min(...frets);
   const high = Math.max(...frets, low + 3);
@@ -130,7 +184,7 @@ function Drawing({ box, show, now = null, next = null, w, h }: NeckProps & { w: 
   const x = (fret: number) => left + (fret - low + 0.5) * column;
   const y = (string: number) => top + row * (3.5 - string);
   const scale = Math.min(row / 60, column / 66);
-  const visible = notes.map((n, place) => ({ ...n, place })).filter((n) => show !== 'rest' || n.label === sitsOn);
+  const visible = notes.map((n, place) => ({ ...n, place })).filter((n) => show !== 'rest' || n.label === only);
   // The note playing now is drawn last, on top.
   visible.sort((a, b) => Number(a.place === now) - Number(b.place === now));
   const shown = show === 'rest' ? visible : notes;
@@ -141,7 +195,7 @@ function Drawing({ box, show, now = null, next = null, w, h }: NeckProps & { w: 
   const tabText = Math.min(19, tabHeight * 0.62, column * 0.26);
 
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${boxName(curriculum, box)}. ${shown.map(inWords).join('. ')}.`}>
+    <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${name}. ${shown.map(inWords).join('. ')}.`}>
       {Array.from({ length: count + 1 }, (_, i) => i)
         .slice(open ? 1 : 0)
         .map((i) => {
@@ -164,7 +218,7 @@ function Drawing({ box, show, now = null, next = null, w, h }: NeckProps & { w: 
         </g>
       ))}
       {Array.from({ length: count }, (_, i) => low + i).map((fret) => {
-        const finger = notes.find((n) => n.fret === fret)?.finger;
+        const finger = fingerAt(fret);
         const lit = show === 'all' || show === 'arrive' || (now !== null && notes[now]?.fret === fret);
         const l = x(fret) - tabWidth / 2;
         const r = x(fret) + tabWidth / 2;
@@ -190,7 +244,7 @@ function Drawing({ box, show, now = null, next = null, w, h }: NeckProps & { w: 
               </>
             )}
             <text x={x(fret)} y={h - 8} className="neck-text">
-              {fret ? `fret ${fret}` : 'open'}
+              {fret === 0 ? 'open' : count > 5 ? fret : `fret ${fret}`}
             </text>
           </g>
         );
@@ -200,12 +254,12 @@ function Drawing({ box, show, now = null, next = null, w, h }: NeckProps & { w: 
         const mode = show !== 'play' || current ? 'now' : place === next ? 'next' : 'wait';
         return (
           <g
-            key={label}
+            key={`${stringIndex}-${fret}`}
             transform={`translate(${x(fret)} ${y(stringIndex)}) scale(${scale * (current ? 1.24 : 1)})`}
           >
             {show === 'arrive' && <Dot label={label} mode="wait" />}
             <g className={show === 'arrive' ? 'arrive' : undefined} style={{ '--place': place } as CSSProperties}>
-              <Dot label={label} mode={mode} />
+              {current && dead ? <DeadDot mode="now" /> : <Dot label={label} mode={mode} />}
             </g>
           </g>
         );

@@ -5,6 +5,7 @@ import type { BoxId, ExerciseId, KeyId, ShapeId } from '../data/types.ts';
 import { buildGo, type Go } from '../music/go.ts';
 import { getShape, sitsOnTheSix } from '../music/neck.ts';
 import { freshSeed, seededRandom } from '../music/random.ts';
+import { lickIsNext, settleLick } from '../progress/licks.ts';
 import { boxFor, endPractice, nextGo as nextGoOf, practiseThis, startPractice, type NextGo } from '../progress/practice.ts';
 import { applyResult, changeResult, explain, nextPattern, nextTempo, setShowing, settingFor, shapeAgain, shapeFor, undoResult, type ShapeChoice } from '../progress/rules.ts';
 import { summarise, type Summary } from '../progress/summary.ts';
@@ -59,6 +60,9 @@ function newGo(p: Progress, box: BoxId, exercise: ExerciseId, tempo?: number): G
   );
 }
 
+/** Starting a practice also settles its lick, so nothing later in the day changes which one it is. */
+const startToday = (p: Progress, day: LocalDate): Progress => settleLick(curriculum, startPractice(curriculum, p, day), day);
+
 const shapeOf = (go: Go): ShapeId => getShape(curriculum, go.box).id;
 
 /** Whether the last go was in the same part of the practice, so the hand is already there. */
@@ -80,7 +84,7 @@ export type SessionControls = ReturnType<typeof useSession>;
  * Runs a practice, go by go. Every function that starts sound calls the beat straight away, inside
  * the tap, because iPhone only allows sound to start there.
  */
-export function useSession(store: ProgressStore) {
+export function useSession(store: ProgressStore, onLick: (day: LocalDate, key: KeyId) => void) {
   const [session, setSession] = useState<Session | null>(null);
   const update = useCallback((change: Partial<Session>) => setSession((s) => s && { ...s, ...change }), []);
   const { change, save } = store;
@@ -136,11 +140,16 @@ export function useSession(store: ProgressStore) {
     const opening = { ...shapeFor(curriculum, p, go.box, next.exercise), go, practice, explains, wait };
     if (how || six) return show(how ? 'how' : 'six', opening);
     play(opening);
-    change((p) => startPractice(curriculum, p, day));
+    change((p) => startToday(p, day));
   };
 
-  /** From Today. */
-  const begin = () => playNext(store.progress, localDate());
+  /** From Today. The lick, once the first three parts are over. */
+  const begin = () => {
+    const today = localDate();
+    const { progress: p } = store;
+    if (lickIsNext(curriculum, p, today)) onLick(today, p.practice!.key);
+    else playNext(p, today);
+  };
 
   /** From one shape. */
   const practise = (shape: ShapeId, key: KeyId) => {
@@ -153,6 +162,10 @@ export function useSession(store: ProgressStore) {
 
   const nextGo = () => {
     const { progress: p } = store;
+    if (session?.summary?.lickNext) {
+      setSession(null);
+      return onLick(session.practice.date, session.practice.key);
+    }
     // A practice that runs past midnight stays one practice.
     playNext(p, p.practice && nextGoOf(curriculum, p, p.practice) ? p.practice.date : localDate());
   };
@@ -208,7 +221,7 @@ export function useSession(store: ProgressStore) {
       if (session.stage === 'how' && explains.includes('sitsOnTheSix')) return update({ stage: 'six' });
       play(session);
       change((p) => {
-        const next = explain(startPractice(curriculum, p, practice.date), ...explains);
+        const next = explain(startToday(p, practice.date), ...explains);
         return visible ? next : setShowing(curriculum, next, shapeOf(go), false);
       });
     },

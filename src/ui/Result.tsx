@@ -18,36 +18,49 @@ const ANSWERS: { id: Answer; colour: string; sign: ReactNode; name: string; mean
 ];
 
 export function Result({ session, controls, old }: { session: Session; controls: SessionControls; old: boolean }) {
-  const { go, answer, saveFailed } = session;
+  const { go } = session;
   const settled = useSettled();
-  const busy = answer !== null && !saveFailed;
   return (
     <main className="screen light result" onClickCapture={settled}>
       <h1 className="d h1">How was that?</h1>
       <Neck box={go.box} show="all" />
       <Called go={go} />
-      {saveFailed && answer ? (
-        <section className="tile sand ask" role="alert">
-          <p className="p">That didn't save. {old ? REOPEN : 'Your phone may be full.'}</p>
-          {!old && (
-            <button className="btn orange" onClick={() => void controls.answer(answer)}>
-              Try again
-            </button>
-          )}
-        </section>
-      ) : (
-        ANSWERS.map(({ id, colour, sign, name, meaning }) => (
-          <button key={id} className={`rate ${colour}`} disabled={busy} onClick={() => void controls.answer(id)}>
-            {sign}
-            <span>
-              <b className="d">{name}</b>
-              {meaning}
-            </span>
-          </button>
-        ))
-      )}
+      <Answers {...session} old={old} onAnswer={controls.answer} />
     </main>
   );
+}
+
+interface AnswersProps {
+  answer: Answer | null;
+  saveFailed: boolean;
+  old: boolean;
+  /** Fills the screen, where there is no neck. */
+  tall?: boolean;
+  onAnswer(answer: Answer): Promise<void>;
+}
+
+/** The three answers, or what to do when one didn't save. */
+export function Answers({ answer, saveFailed, old, tall = false, onAnswer }: AnswersProps) {
+  if (saveFailed && answer)
+    return (
+      <section className="tile sand ask" role="alert">
+        <p className="p">That didn't save. {old ? REOPEN : 'Your phone may be full.'}</p>
+        {!old && (
+          <button className="btn orange" onClick={() => void onAnswer(answer)}>
+            Try again
+          </button>
+        )}
+      </section>
+    );
+  return ANSWERS.map(({ id, colour, sign, name, meaning }) => (
+    <button key={id} className={`rate ${colour} ${tall ? 'tall' : ''}`} disabled={answer !== null} onClick={() => void onAnswer(id)}>
+      {sign}
+      <span>
+        <b className="d">{name}</b>
+        {meaning}
+      </span>
+    </button>
+  ));
 }
 
 /** What the go asked for. */
@@ -96,7 +109,7 @@ interface SavedProps {
 }
 
 export function Saved({ session, controls, showing, onShowShape }: SavedProps) {
-  const { headline, about, next, nextGo } = session.summary!;
+  const { headline, about, next, nextGo, lickNext } = session.summary!;
   return (
     <main className="screen green saved">
       <header>
@@ -126,7 +139,7 @@ export function Saved({ session, controls, showing, onShowShape }: SavedProps) {
       </section>
       <NextTile next={next} showing={showing} />
       <div className="grow" />
-      <SavedButtons controls={controls} more={nextGo !== null} />
+      <SavedButtons controls={controls} more={nextGo !== null || lickNext} />
     </main>
   );
 }

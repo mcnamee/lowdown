@@ -1,0 +1,562 @@
+{
+ "version": 3,
+ "progress": {
+  "explained": [
+   "anyStart",
+   "anyOrder",
+   "sitsOnTheSix",
+   "inASong",
+   "newNames"
+  ],
+  "hadOldNames": true,
+  "goCount": 441,
+  "practiceDays": 73,
+  "lastPractised": "2026-11-27",
+  "shapes": {
+   "major": {
+    "showing": false,
+    "pattern": "B",
+    "keys": {
+     "G": 380,
+     "A": 431,
+     "D": 424,
+     "F": 386,
+     "Eb": 441,
+     "C": 392,
+     "E": 397,
+     "B": 405,
+     "Bb": 401,
+     "Ab": 411,
+     "Db": 438,
+     "Gb": 418
+    },
+    "exercises": {
+     "anyStart": {
+      "nextTempo": 100,
+      "nearlies": 0,
+      "cleanKeys": [
+       {
+        "key": "A",
+        "date": "2026-08-12"
+       },
+       {
+        "key": "D",
+        "date": "2026-08-13"
+       },
+       {
+        "key": "A",
+        "date": "2026-08-17"
+       }
+      ],
+      "bestClean": 100
+     },
+     "anyOrder": {
+      "nextTempo": 90,
+      "nearlies": 0,
+      "cleanKeys": [
+       {
+        "key": "G",
+        "date": "2026-08-06"
+       },
+       {
+        "key": "D",
+        "date": "2026-08-10"
+       },
+       {
+        "key": "G",
+        "date": "2026-08-11"
+       }
+      ],
+      "bestClean": 90
+     },
+     "inASong": {
+      "nextTempo": 90,
+      "nearlies": 0,
+      "cleanKeys": [
+       {
+        "key": "D",
+        "date": "2026-08-13"
+       },
+       {
+        "key": "F",
+        "date": "2026-08-19"
+       },
+       {
+        "key": "Eb",
+        "date": "2026-08-20"
+       }
+      ],
+      "bestClean": 100
+     }
+    },
+    "masteredBefore": false
+   },
+   "minor": {
+    "showing": false,
+    "pattern": "A",
+    "keys": {
+     "F": 156,
+     "Eb": 162,
+     "Gb": 127,
+     "E": 251,
+     "B": 341,
+     "Bb": 111,
+     "Db": 370,
+     "A": 218,
+     "G": 312,
+     "C": 168,
+     "D": 425
+    },
+    "exercises": {
+     "anyStart": {
+      "nextTempo": 100,
+      "nearlies": 0,
+      "cleanKeys": [
+       {
+        "key": "F",
+        "date": "2026-09-05"
+       },
+       {
+        "key": "Eb",
+        "date": "2026-09-07"
+       },
+       {
+        "key": "E",
+        "date": "2026-09-11"
+       }
+      ],
+      "bestClean": 100
+     },
+     "anyOrder": {
+      "nextTempo": 90,
+      "nearlies": 0,
+      "cleanKeys": [
+       {
+        "key": "Bb",
+        "date": "2026-08-24"
+       },
+       {
+        "key": "Db",
+        "date": "2026-08-26"
+       },
+       {
+        "key": "G",
+        "date": "2026-09-04"
+       }
+      ],
+      "bestClean": 90
+     },
+     "inASong": {
+      "nextTempo": 100,
+      "nearlies": 0,
+      "cleanKeys": [
+       {
+        "key": "B",
+        "date": "2026-08-23"
+       },
+       {
+        "key": "Bb",
+        "date": "2026-08-24"
+       },
+       {
+        "key": "E",
+        "date": "2026-09-11"
+       }
+      ],
+      "bestClean": 100
+     }
+    },
+    "masteredBefore": false
+   },
+   "pentatonic": {
+    "showing": false,
+    "pattern": "A",
+    "keys": {
+     "Bb": 182,
+     "Ab": 196,
+     "Gb": 419,
+     "A": 432,
+     "Db": 439
+    },
+    "exercises": {
+     "anyStart": {
+      "nextTempo": 80,
+      "nearlies": 0,
+      "cleanKeys": [],
+      "bestClean": 70
+     },
+     "anyOrder": {
+      "nextTempo": 90,
+      "nearlies": 1,
+      "cleanKeys": [],
+      "bestClean": 80
+     },
+     "inASong": {
+      "nextTempo": 90,
+      "nearlies": 0,
+      "cleanKeys": [],
+      "bestClean": 90
+     }
+    },
+    "masteredBefore": false
+   },
+   "minorFromThree": {
+    "showing": false,
+    "pattern": "C",
+    "keys": {
+     "Gb": 245,
+     "D": 212,
+     "G": 225,
+     "F": 232,
+     "Eb": 239,
+     "Bb": 257,
+     "B": 407,
+     "Ab": 412,
+     "Db": 276,
+     "E": 399
+    },
+    "exercises": {
+     "anyStart": {
+      "nextTempo": 100,
+      "nearlies": 0,
+      "cleanKeys": [
+       {
+        "key": "F",
+        "date": "2026-09-27"
+       },
+       {
+        "key": "Gb",
+        "date": "2026-10-02"
+       },
+       {
+        "key": "B",
+        "date": "2026-10-06"
+       }
+      ],
+      "bestClean": 100
+     },
+     "anyOrder": {
+      "nextTempo": 90,
+      "nearlies": 0,
+      "cleanKeys": [
+       {
+        "key": "G",
+        "date": "2026-09-23"
+       },
+       {
+        "key": "Eb",
+        "date": "2026-10-01"
+       },
+       {
+        "key": "Gb",
+        "date": "2026-10-02"
+       }
+      ],
+      "bestClean": 90
+     },
+     "inASong": {
+      "nextTempo": 100,
+      "nearlies": 0,
+      "cleanKeys": [
+       {
+        "key": "E",
+        "date": "2026-11-11"
+       },
+       {
+        "key": "B",
+        "date": "2026-11-15"
+       },
+       {
+        "key": "Ab",
+        "date": "2026-11-16"
+       }
+      ],
+      "bestClean": 100
+     }
+    },
+    "masteredBefore": false
+   },
+   "majorFromTwo": {
+    "showing": false,
+    "pattern": "A",
+    "keys": {
+     "Eb": 306,
+     "C": 393,
+     "E": 328,
+     "Bb": 335,
+     "Ab": 376,
+     "B": 357,
+     "A": 364,
+     "G": 382,
+     "F": 388
+    },
+    "exercises": {
+     "anyStart": {
+      "nextTempo": 100,
+      "nearlies": 0,
+      "cleanKeys": [
+       {
+        "key": "Bb",
+        "date": "2026-10-27"
+       },
+       {
+        "key": "B",
+        "date": "2026-11-01"
+       },
+       {
+        "key": "A",
+        "date": "2026-11-02"
+       }
+      ],
+      "bestClean": 100
+     },
+     "anyOrder": {
+      "nextTempo": 90,
+      "nearlies": 0,
+      "cleanKeys": [
+       {
+        "key": "A",
+        "date": "2026-11-02"
+       },
+       {
+        "key": "Ab",
+        "date": "2026-11-04"
+       },
+       {
+        "key": "G",
+        "date": "2026-11-05"
+       }
+      ],
+      "bestClean": 90
+     },
+     "inASong": {
+      "nextTempo": 100,
+      "nearlies": 0,
+      "cleanKeys": [
+       {
+        "key": "G",
+        "date": "2026-11-05"
+       },
+       {
+        "key": "F",
+        "date": "2026-11-07"
+       },
+       {
+        "key": "C",
+        "date": "2026-11-08"
+       }
+      ],
+      "bestClean": 100
+     }
+    },
+    "masteredBefore": false
+   },
+   "blues": {
+    "showing": false,
+    "pattern": "C",
+    "keys": {
+     "D": 285,
+     "A": 292,
+     "Db": 299
+    },
+    "exercises": {
+     "anyStart": {
+      "nextTempo": 60,
+      "nearlies": 1,
+      "cleanKeys": [],
+      "bestClean": 60
+     },
+     "anyOrder": {
+      "nextTempo": 80,
+      "nearlies": 1,
+      "cleanKeys": [],
+      "bestClean": 70
+     },
+     "inASong": {
+      "nextTempo": 90,
+      "nearlies": 1,
+      "cleanKeys": [],
+      "bestClean": 80
+     }
+    },
+    "masteredBefore": false
+   }
+  },
+  "filledKeys": [
+   "G",
+   "A",
+   "D",
+   "F",
+   "Eb",
+   "C",
+   "Db",
+   "Gb",
+   "E",
+   "Bb",
+   "B",
+   "Ab"
+  ],
+  "chosenShape": "minorFromThree",
+  "waitingShapes": [],
+  "run": {
+   "shape": "pentatonic",
+   "day": "2026-11-26",
+   "played": "2026-11-26",
+   "quietDays": 0,
+   "moved": false
+  },
+  "practice": {
+   "date": "2026-11-27",
+   "key": "Eb",
+   "pickedKey": false,
+   "shape": "pentatonic",
+   "visit": false,
+   "shapeFirst": false,
+   "goes": [
+    {
+     "shape": "major",
+     "key": "Eb",
+     "exercise": "anyStart",
+     "cleanKey": false
+    },
+    {
+     "shape": "major",
+     "key": "Eb",
+     "exercise": "anyOrder",
+     "cleanKey": false
+    }
+   ],
+   "done": true
+  },
+  "last": {
+   "go": {
+    "box": "major:Eb",
+    "exercise": "anyOrder",
+    "tempo": 80,
+    "shapeShown": false,
+    "result": "clean",
+    "date": "2026-11-27"
+   },
+   "before": {
+    "practiceDays": 73,
+    "lastPractised": "2026-11-27",
+    "filledKeys": [
+     "G",
+     "A",
+     "D",
+     "F",
+     "Eb",
+     "C",
+     "Db",
+     "Gb",
+     "E",
+     "Bb",
+     "B",
+     "Ab"
+    ],
+    "run": {
+     "shape": "pentatonic",
+     "day": "2026-11-26",
+     "played": "2026-11-26",
+     "quietDays": 0,
+     "moved": false
+    },
+    "practice": {
+     "date": "2026-11-27",
+     "key": "Eb",
+     "pickedKey": false,
+     "shape": "pentatonic",
+     "visit": false,
+     "shapeFirst": false,
+     "goes": [
+      {
+       "shape": "major",
+       "key": "Eb",
+       "exercise": "anyStart",
+       "cleanKey": false
+      }
+     ],
+     "done": false
+    },
+    "shape": {
+     "showing": false,
+     "pattern": "B",
+     "keys": {
+      "G": 380,
+      "A": 431,
+      "D": 424,
+      "F": 386,
+      "Eb": 440,
+      "C": 392,
+      "E": 397,
+      "B": 405,
+      "Bb": 401,
+      "Ab": 411,
+      "Db": 438,
+      "Gb": 418
+     },
+     "exercises": {
+      "anyStart": {
+       "nextTempo": 100,
+       "nearlies": 0,
+       "cleanKeys": [
+        {
+         "key": "A",
+         "date": "2026-08-12"
+        },
+        {
+         "key": "D",
+         "date": "2026-08-13"
+        },
+        {
+         "key": "A",
+         "date": "2026-08-17"
+        }
+       ],
+       "bestClean": 100
+      },
+      "anyOrder": {
+       "nextTempo": 80,
+       "nearlies": 0,
+       "cleanKeys": [
+        {
+         "key": "G",
+         "date": "2026-08-06"
+        },
+        {
+         "key": "D",
+         "date": "2026-08-10"
+        },
+        {
+         "key": "G",
+         "date": "2026-08-11"
+        }
+       ],
+       "bestClean": 90
+      },
+      "inASong": {
+       "nextTempo": 90,
+       "nearlies": 0,
+       "cleanKeys": [
+        {
+         "key": "D",
+         "date": "2026-08-13"
+        },
+        {
+         "key": "F",
+         "date": "2026-08-19"
+        },
+        {
+         "key": "Eb",
+         "date": "2026-08-20"
+        }
+       ],
+       "bestClean": 100
+      }
+     },
+     "masteredBefore": false
+    }
+   }
+  }
+ }
+}

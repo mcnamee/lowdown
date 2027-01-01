@@ -36,6 +36,20 @@ export function lickPositions(c: Curriculum, lick: Lick, key: KeyId): LickPositi
 
 const hitsIn = (row: string, start: number) => [...row].flatMap((c, slot) => (c === 'x' ? [start + slot] : []));
 
+/** What a note that rings into this bar has left of it, counted from the bar line. Null if nothing does. */
+export function ringsInto(lick: Lick, bar: number): { length: number; note: LickNote } | null {
+  const note = lick.bars.at(bar - 1)!.notes.at(-1)!;
+  const length = note.slot + note.length - LICK_SLOTS_PER_BAR;
+  return length > 0 ? { length, note } : null;
+}
+
+/** The chord the band is on, from a slot of a bar, and when it next changes. */
+export function chordAt(lick: Lick, bar: number, slot: number): { now: string; next: string } {
+  const { chords } = lick.bars[bar]!;
+  const at = chords.findLastIndex((change) => change.slot <= slot);
+  return { now: chords[at]!.chord, next: (chords[at + 1] ?? lick.bars[(bar + 1) % lick.bars.length]!.chords[0]!).chord };
+}
+
 /** What the band plays, once through: the whole lick, or one bar of it to loop alone. */
 export function lickLine(c: Curriculum, lick: Lick, key: KeyId, { bar, bass }: { bar: number | null; bass: boolean }): LickLine {
   const bars = lick.bars.flatMap(({ drums }, i) => (bar === null || bar === i ? [{ i, drums }] : []));
@@ -59,4 +73,20 @@ export function lickLine(c: Curriculum, lick: Lick, key: KeyId, { bar, bass }: {
     drums: { kick: hits('kick'), snare: hits('snare'), ghost: hits('ghost'), closed: hits('closed'), open: hits('open') },
     plucks,
   };
+}
+
+interface Lit {
+  /** The notes on the neck, in the order they are played. */
+  positions: readonly LickPosition[];
+  /** The bar being played or looked at. */
+  bar?: number | undefined;
+  now: LickPosition | null;
+  next: LickPosition | null;
+}
+
+/** The finger to name over a fret. One fret can take two fingers in a lick, so the nearest use of it wins. */
+export function fingerOver(fret: number, { positions, bar, now, next }: Lit): LickPosition['finger'] | undefined {
+  // The finger that slides came from the note before, so that fret is still its own.
+  const from = now?.play === 'slide' ? positions[positions.indexOf(now) - 1] : undefined;
+  return [now, from, next, ...positions.filter((note) => note.bar === bar), ...positions].find((note) => note?.fret === fret)?.finger;
 }

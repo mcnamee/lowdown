@@ -1,4 +1,4 @@
-import type { BoxId, ExerciseId, KeyId, PatternId, ShapeId } from '../data/types.ts';
+import type { BoxId, ExerciseId, KeyId, LickId, PatternId, ShapeId } from '../data/types.ts';
 
 /** A date on the phone's own calendar, as YYYY-MM-DD. */
 export type LocalDate = string;
@@ -85,7 +85,78 @@ export interface FinishedGo {
 }
 
 /** Things the app explains once. An exercise's first go also showed the shape. */
-export type Topic = ExerciseId | 'sitsOnTheSix' | 'newNames';
+export type Topic = ExerciseId | 'sitsOnTheSix' | 'newNames' | 'yourLick';
+
+/** The steps of learning a lick. A number is one bar, from 0. */
+export type LickStep = 'hear' | number | 'bass' | 'drums';
+
+export interface LickProgress {
+  /** Where it is up to. The player can open any step, at any time. */
+  step: LickStep;
+  /** Bars the player has said Got it on, from 0. */
+  bars: number[];
+  /** It has been Clean at target with the bass. */
+  bassDone: boolean;
+  /** For one bar on a loop. */
+  loopTempo: number;
+  /** One tempo, for with the bass and drums only, in every key. */
+  nextTempo: number;
+  /** As in ExerciseProgress. */
+  nearlies: number;
+  bestBass: number | null;
+  /** Fastest Clean with the notes hidden. */
+  bestDrums: number | null;
+  /** Dates with a Clean, drums only, at target, with the notes hidden. Stops growing when it is the player's. */
+  cleanDays: LocalDate[];
+  /** The key it was last played in. */
+  key: KeyId;
+  /** Which of all the things done on licks was the last on this one, counting from 1. */
+  lastGo: number;
+  /** Practice days on it without progress. Null after a swap, or choosing to stay. */
+  run: { day: LocalDate; quietDays: number; moved: boolean } | null;
+}
+
+/** The lick part of one day's practice. */
+export interface LickDay {
+  date: LocalDate;
+  lick: LickId;
+  /** A finished one, back to keep it fresh. */
+  visit: boolean;
+  /** Something was done on it. */
+  played: boolean;
+  /** This visit's rated goes. */
+  goes: ('bass' | 'drums')[];
+  /** It earned a clean day, the visit is over, or the player tapped Done for today. */
+  done: boolean;
+}
+
+export interface FinishedLickGo {
+  lick: LickId;
+  key: KeyId;
+  step: 'bass' | 'drums';
+  tempo: number;
+  /** Drums only, with the notes brought back. */
+  notesShown: boolean;
+  result: Result;
+  /** The phone's date when the go was played. */
+  date: LocalDate;
+}
+
+/** Everything about licks. Nothing a lick does changes anything outside this. */
+export interface LicksProgress {
+  /** A lick is missing until something is done on it. */
+  each: Record<LickId, LickProgress>;
+  /** The one the player picked. It lasts until it is theirs. */
+  chosen: LickId | null;
+  /** Unfinished ones the player swapped out, newest last. */
+  waiting: LickId[];
+  goCount: number;
+  today: LickDay | null;
+  /** The last rated go and what it changed, so its result can be replaced. */
+  last: { go: FinishedLickGo; before: Pick<LicksProgress, 'goCount' | 'today'> & { lick: LickProgress | null } } | null;
+}
+
+export const noLicks = (): LicksProgress => ({ each: {}, chosen: null, waiting: [], goCount: 0, today: null, last: null });
 
 /** Everything the app remembers. Saved as it is, so any change here needs a new version in storage/schema.ts. */
 export interface Progress {
@@ -114,6 +185,7 @@ export interface Progress {
       shape: ShapeProgress | null;
     };
   } | null;
+  licks: LicksProgress;
 }
 
 export const noProgress = (): Progress => ({
@@ -129,6 +201,7 @@ export const noProgress = (): Progress => ({
   run: null,
   practice: null,
   last: null,
+  licks: noLicks(),
 });
 
 export function localDate(at: Date = new Date()): LocalDate {

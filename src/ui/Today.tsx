@@ -3,11 +3,14 @@ import { curriculum } from '../data/curriculum.ts';
 import { keyWithId, shapeWithId } from '../music/neck.ts';
 import { isDone, stalled, stayWithShape, swapShape, todaysPractice } from '../progress/practice.ts';
 import { setShowing } from '../progress/rules.ts';
+import { lickIsNext, lickWithId, stalledLick, stayWithLick, swapLick } from '../progress/licks.ts';
+import { lickRow } from '../progress/lickWords.ts';
 import { labelFor, rowsFor } from '../progress/today.ts';
 import { localDate } from '../progress/types.ts';
 import type { BoxId } from '../data/types.ts';
 import { getOfflineState, subscribeOffline } from '../pwa/offline.ts';
-import { PlaySign, Wordmark } from './art.tsx';
+import { PlaySign, Tick, Wordmark } from './art.tsx';
+import { LickGlyph } from './BarMap.tsx';
 import { Glyph, keep, Nav, NineMarks, OnTheSix, type Tab } from './parts.tsx';
 import { NotLoaded, notLoaded, useBackup } from './useBackup.tsx';
 import type { ProgressStore } from './useProgress.ts';
@@ -17,7 +20,7 @@ interface TodayProps {
   onStart(): void;
   onHow(): void;
   onSix(box: BoxId): void;
-  onChange(what: 'key' | 'shape'): void;
+  onChange(what: 'key' | 'shape' | 'lick'): void;
   onTab(tab: Tab): void;
 }
 
@@ -28,12 +31,15 @@ export function Today({ store, onStart, onHow, onSix, onChange, onTab }: TodayPr
   const date = localDate();
   const practice = todaysPractice(curriculum, p, date);
   const stall = status === 'ready' ? stalled(curriculum, p, date) : null;
+  const lickStall = status === 'ready' && !stall ? stalledLick(curriculum, p, date) : null;
+  const lick = lickRow(curriculum, p, practice);
   const unreadable = notLoaded(store);
+  const told = unreadable || stall || lickStall || backup.busy;
   const label = updateReady
     ? 'New version ready. It loads next time you open.'
     : labelFor(curriculum, p, practice, date);
   const done = isDone(curriculum, p, practice);
-  const start = done ? 'Go again' : practice.goes.length > 0 ? 'Carry on' : 'Start';
+  const start = lickIsNext(curriculum, p, date) ? 'Carry on' : done ? 'Go again' : practice.goes.length > 0 ? 'Carry on' : 'Start';
 
   return (
     <main className="screen light">
@@ -43,11 +49,11 @@ export function Today({ store, onStart, onHow, onSix, onChange, onTab }: TodayPr
           How this works
         </button>
       </header>
-      <section className={`tile green today ${unreadable || stall || backup.busy ? 'told' : ''}`}>
+      <section className={`tile green today ${told ? 'told' : ''} ${label === "Today's key" ? 'short' : ''}`}>
         <header>
           <p>{label}</p>
           <h1 className="d">{keyWithId(curriculum, practice.key).name}</h1>
-          {!done && <p>About 10 minutes</p>}
+          {!done && <p className="how-long">About 13 minutes</p>}
         </header>
         <ol className="parts">
           {rowsFor(curriculum, p, practice).map(({ part, when, name, line, box, shape, onTheSix, marked }) => (
@@ -66,6 +72,19 @@ export function Today({ store, onStart, onHow, onSix, onChange, onTab }: TodayPr
               </div>
             </li>
           ))}
+          <li>
+            <LickGlyph lick={lickWithId(lick.lick)} />
+            <div>
+              <p>
+                <small>{lick.when}</small>
+                {lick.tick && <Tick />}
+              </p>
+              <b className="d">{lick.name}</b>
+              <p>
+                <span>{keep(lick.line)}</span>
+              </p>
+            </div>
+          </li>
         </ol>
         <button className="btn orange start" onClick={onStart} disabled={status === 'loading' || status === 'newer'}>
           <PlaySign />
@@ -104,14 +123,26 @@ export function Today({ store, onStart, onHow, onSix, onChange, onTab }: TodayPr
             </div>
           )}
         </section>
+      ) : lickStall ? (
+        <section className="tile purple told-tile" role="status">
+          <p>{keep(lickWithId(lickStall.lick).name)}: no progress for a few days. Try another lick for a bit?</p>
+          <div className="pair">
+            <button className="btn2" onClick={() => change((p) => swapLick(curriculum, p, date, lickStall))}>
+              Try {lickWithId(lickStall.other).name}
+            </button>
+            <button className="btn2" onClick={() => change((p) => stayWithLick(p, lickStall.lick))}>
+              Stay with this one
+            </button>
+          </div>
+        </section>
       ) : (
-        <div className="pair">
-          <button className="btn2 purple" onClick={() => onChange('key')}>
-            Change key
-          </button>
-          <button className="btn2 purple" onClick={() => onChange('shape')}>
-            Change shape
-          </button>
+        <div className="change">
+          <b aria-hidden="true">Change</b>
+          {(['key', 'shape', 'lick'] as const).map((what) => (
+            <button key={what} className="btn2 purple" aria-label={`Change ${what}`} onClick={() => onChange(what)}>
+              {what[0]!.toUpperCase() + what.slice(1)}
+            </button>
+          ))}
         </div>
       )}
       <Nav on="today" onTab={onTab} />

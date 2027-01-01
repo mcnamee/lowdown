@@ -1,10 +1,11 @@
 import { curriculum } from '../data/curriculum.ts';
-import type { ShapeId } from '../data/types.ts';
+import type { LickId, ShapeId } from '../data/types.ts';
 import { getExercise } from '../music/neck.ts';
 import { todaysPractice } from '../progress/practice.ts';
 import { isMastered } from '../progress/rules.ts';
 import { localDate } from '../progress/types.ts';
 import { KeyRing } from './KeyRing.tsx';
+import { YourLicks } from './Licks.tsx';
 import { Nav, ShapeRow, type Tab } from './parts.tsx';
 import { NotLoaded, notLoaded, useBackup } from './useBackup.tsx';
 import type { ProgressStore } from './useProgress.ts';
@@ -12,10 +13,12 @@ import type { ProgressStore } from './useProgress.ts';
 interface YourProgressProps {
   store: ProgressStore;
   onOpen(shape: ShapeId): void;
+  onLick(lick: LickId): void;
+  onAllLicks(): void;
   onTab(tab: Tab): void;
 }
 
-export function YourProgress({ store, onOpen, onTab }: YourProgressProps) {
+export function YourProgress({ store, onOpen, onLick, onAllLicks, onTab }: YourProgressProps) {
   const { progress: p, status } = store;
   const backup = useBackup(store);
   const today = todaysPractice(curriculum, p, localDate());
@@ -42,6 +45,7 @@ export function YourProgress({ store, onOpen, onTab }: YourProgressProps) {
               <ShapeRow key={id} p={p} shape={id} onNow={p.goCount > 0 && id === today.shape} onPick={() => onOpen(id)} />
             ))}
           </section>
+          <YourLicks p={p} onOpen={onLick} onAll={onAllLicks} />
           <section className="tile sand ring-tile">
             <h2 className="d">Your keys</h2>
             <KeyRing filled={p.filledKeys} today={today.key} />

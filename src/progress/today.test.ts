@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { curriculum as c } from '../data/curriculum.ts';
 import { DAY, day, goIn, playDay, playNext, settled, withMastered } from './play.testing.ts';
 import { chooseKey, chooseShape, endPractice, practiseThis, todaysPractice } from './practice.ts';
+import { endLick, heardLick } from './licks.ts';
 import { labelFor, rowsFor } from './today.ts';
 import type { Progress } from './types.ts';
 
@@ -16,7 +17,7 @@ describe('the parts on Today', () => {
     expect(rows(settled())).toEqual([
       "First / Major scale / Warm up in today's key",
       'Then, new shape / Minor scale / Key of E',
-      'Last / In a song / Key of G, then E',
+      'Then / In a song / Key of G, then E',
     ]);
   });
   it('on a first day in a key without open strings', () => {
@@ -27,7 +28,7 @@ describe('the parts on Today', () => {
     expect(rows(p, day(2))).toEqual([
       'First / Major scale / 1 of 12 keys filled',
       'Then, new shape / Minor scale / 3 of 9 done',
-      'Last / In a song / Both shapes together',
+      'Then / In a song / Both shapes together',
     ]);
   });
   it('in a key with open strings, picked by hand', () => {
@@ -40,14 +41,26 @@ describe('the parts on Today', () => {
     let p = playNext(settled(), DAY, clean);
     expect(rows(p)[0]).toBe("Next / Major scale / Warm up in today's key");
     p = playNext(p, DAY, clean);
-    expect(rows(p).map((row) => row.split(' /')[0])).toEqual(['Done', 'Next, new shape', 'Last']);
+    expect(rows(p).map((row) => row.split(' /')[0])).toEqual(['Done', 'Next, new shape', 'Then']);
   });
-  it('when finished, or stopped early', () => {
-    const p = playNext(settled(), DAY, clean);
-    for (const over of [endPractice(p), playDay(p, DAY, nearly)[0]]) {
-      expect(rows(over).map((row) => row.split(' /')[0])).toEqual(['Done', 'Done', 'Done']);
-      expect(label(over)).toBe("Done for today. Today's key");
+  const whens = (p: Progress) => rows(p).map((row) => row.split(' /')[0]);
+  it('when stopped early, says what was never played', () => {
+    let p = playNext(settled(), DAY, clean);
+    expect(whens(endPractice(p))).toEqual(['Done', 'Not today', 'Not today']);
+    expect(label(endPractice(p))).toBe("Done for today. Today's key");
+    for (let i = 0; i < 2; i++) p = playNext(p, DAY, clean);
+    expect(whens(endPractice(p))).toEqual(['Done', 'Done', 'Not today']);
+    // Begun from one shape, so the Major scale is what was missed.
+    const shapeFirst = endPractice(playNext(practiseThis(c, settled(), DAY, 'blues', 'D'), DAY, nearly));
+    expect(rows(shapeFirst)).toEqual(['Done / Blues scale / 0 of 9 done', 'Not today / Major scale / 0 of 12 keys filled', 'Not today / In a song / Both shapes together']);
+  });
+  it('when all three are finished, with the lick left and then without', () => {
+    const over = playDay(settled(), DAY, nearly)[0];
+    for (const p of [over, endPractice(over)]) {
+      expect(whens(p)).toEqual(['Done', 'Done', 'Done']);
+      expect(label(p)).toBe("Practice done. Today's key");
     }
+    expect(label(endLick(c, heardLick(c, over, { day: DAY, lick: 'earlyBird', key: 'G' }), DAY))).toBe("Done for today. Today's key");
   });
   it('on a return visit', () => {
     const p = chooseShape(c, withMastered(settled(), 'majorFromTwo'), DAY, 'majorFromTwo');
@@ -58,7 +71,7 @@ describe('the parts on Today', () => {
     expect(rows(p)).toEqual([
       'Next, new shape / Blues scale / 0 of 9 done',
       "Then / Major scale / Warm up in today's key",
-      'Last / In a song / Both shapes together',
+      'Then / In a song / Both shapes together',
     ]);
   });
   it('with every key filled, and the shape mastered today', () => {
@@ -79,7 +92,7 @@ describe('the parts on Today', () => {
       const songs = p.practice!.goes.filter((go) => go.exercise === 'inASong');
       const [first, second] = songs.map((go) => c.keys.find((k) => k.id === go.key)!.name);
       expect(songs).toHaveLength(2);
-      expect(line).toBe(`Last / In a song / Key of ${first}, then ${second}`);
+      expect(line).toBe(`Then / In a song / Key of ${first}, then ${second}`);
     }
   });
   it('stops talking about a warm up once it is played', () => {
@@ -107,6 +120,6 @@ describe('the label', () => {
     expect(label(played, day(7))).toBe("Good to see you. Today's key");
     const all = withMastered(played, ...c.shapes.map((s) => s.id));
     expect(label(all, day(7))).toBe('All six are yours. Keep them sharp.');
-    expect(label(all)).toBe("Done for today. Today's key");
+    expect(label(all)).toBe("Practice done. Today's key");
   });
 });

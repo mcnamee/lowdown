@@ -1,5 +1,7 @@
 import type { Curriculum, KeyId, ShapeId } from '../data/types.ts';
 import { getBox, getExercise, keyWithId, shapeWithId, sitsOnTheSix } from '../music/neck.ts';
+import { lickIsNext } from './licks.ts';
+import { lickRow } from './lickWords.ts';
 import { boxFor, nextGo, otherShapes, todaysPractice, type NextGo } from './practice.ts';
 import {
   cleanKeys,
@@ -41,8 +43,10 @@ export interface Summary {
     /** The shape was up for this go, and the next one goes back to hidden. Say so, unless it is shown again first. */
     hidesShape: boolean;
   };
-  /** What Next go plays, or null when the practice is over. */
+  /** What Next go plays, or null when the first three parts are over. */
   nextGo: NextGo | null;
+  /** The lick comes next. */
+  lickNext: boolean;
 }
 
 const HURTS = 'If your hand hurts, stop for the day.';
@@ -70,6 +74,7 @@ export function summarise(c: Curriculum, before: Progress, after: Progress, go: 
   /** Next go plays the same thing again. */
   const again = next?.shape === shape && next.exercise === go.exercise;
   const allMastered = c.shapes.every(({ id }) => isMastered(c, after, id));
+  const lickNext = lickIsNext(c, after, practice.date);
 
   return {
     headline: newlyMastered
@@ -90,6 +95,7 @@ export function summarise(c: Curriculum, before: Progress, after: Progress, go: 
     about: { label: `${shapeName}, ${exerciseName}`, lines: [], tick: false, marks: null, offerShape: false, ...about() },
     next: { label: 'Next', hidesShape: false, ...nextTile() },
     nextGo: next,
+    lickNext,
   };
 
   /** "2 of 3 keys", or "all 3 keys". */
@@ -184,6 +190,10 @@ export function summarise(c: Curriculum, before: Progress, after: Progress, go: 
   }
 
   function practiceOver(): Pick<Summary['next'], 'label' | 'title' | 'lines'> {
+    if (lickNext) {
+      const { when, name, line } = lickRow(c, after, practice);
+      return { label: when.replace('Extra', 'Next'), title: name, lines: [line.endsWith('.') ? line : `${line}.`] };
+    }
     if (newlyMastered) {
       if (allMastered) return { label: 'Next practice', title: 'Keep them sharp', lines: [] };
       const tomorrow = todaysPractice(c, { ...after, practice: null }, addDays(go.date, 1));
